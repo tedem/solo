@@ -6,3 +6,8 @@ node_modules/
 /AGENTS.md
 /CLAUDE.md
 /GEMINI.md
+
+# Left by macOS and Windows
+.DS_Store
+Thumbs.db
+desktop.ini
