@@ -1,0 +1,8 @@
+node_modules/
+*.tgz
+
+# Written by "solo install" on each computer
+/.solo/
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md

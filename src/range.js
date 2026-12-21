@@ -1,0 +1,149 @@
+// The commits `solo check` and `solo commit-msg --from` look at.
+import { readFileSync } from 'node:fs';
+import { askGit, git } from './git.js';
+
+/** The commit before the first to check, as the CI names it, or as this branch left its remote. */
+function before() {
+  const { env } = process;
+
+  if (env.GITHUB_BASE_REF) {
+    return `origin/${env.GITHUB_BASE_REF}`;
+  }
+
+  if (env.GITHUB_EVENT_PATH) {
+    const id = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).before;
+    return /^0*$/.test(id ?? '') ? '' : id;
+  }
+
+  if (env.CI_MERGE_REQUEST_DIFF_BASE_SHA) {
+    return env.CI_MERGE_REQUEST_DIFF_BASE_SHA;
+  }
+
+  if (env.CI_COMMIT_BEFORE_SHA) {
+    return /^0*$/.test(env.CI_COMMIT_BEFORE_SHA) ? '' : env.CI_COMMIT_BEFORE_SHA;
+  }
+
+  return askGit('rev-parse', '--verify', '--quiet', '@{upstream}');
+}
+
+/**
+ * @param {string[]} args `--from <commit>` and `--to <commit>`.
+ * @returns {{ from: string, to: string, commits: string[], all: string[] }} `from` is empty when all commits count. Oldest first; `all` has the merges too.
+ */
+export function readRange(args) {
+  /** @type {Record<string, string>} */
+  const given = {};
+
+  for (let index = 0; index < args.length; index += 2) {
+    if (!['--from', '--to'].includes(args[index]) || !args[index + 1]) {
+      throw new Error('solo check takes --from <commit> and --to <commit>, or nothing');
+    }
+
+    given[args[index].slice(2)] = args[index + 1];
+  }
+
+  const to = given.to ?? 'HEAD';
+  // The very first push has nothing before it, nor has a new branch: from where it left the main one.
+  const from = given.from ?? (before() || askGit('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD'));
+
+  if (from && askGit('rev-parse', '--verify', '--quiet', `${from}^{commit}`) === '') {
+    throw new Error(
+      `the commit ${from} is not here. In a CI, fetch the whole history, such as with "fetch-depth: 0" in actions/checkout`,
+    );
+  }
+
+  const list = (/** @type {string[]} */ ...more) =>
+    git(['rev-list', '--reverse', '--topo-order', ...more, from ? `${from}..${to}` : to])
+      .split('\n')
+      .filter(Boolean);
+  // What GitHub checks out for a pull request is a merge of its own, on top.
+  const own = process.env.GITHUB_BASE_REF ? git(['rev-parse', to]).trim() : '';
+  const commits = list('--no-merges');
+
+  return { from, to, commits, all: list().filter((commit) => commit !== own || commits.includes(commit)) };
+}
+
+/** What chooses commits in a way that is left to commitlint, or names a message instead. */
+const OTHERS = /^(?:--(?:path|git-log-args|cwd|last|edit|env|help|version|print-config)(?:=|$)|-[dleEhv])/;
+
+/**
+ * The commits `solo commit-msg` is asked for with `--from`, `--to` or `--from-last-tag`.
+ *
+ * @param {string[]} args
+ * @returns {{ commits: string[], rest: string[] } | undefined} Newest first, with the other options. Nothing when
+ *   the arguments name no range, or one that commitlint has its own answer to.
+ */
+export function namedRange(args) {
+  /** @type {Record<string, string | undefined>} */
+  const given = {};
+  const rest = [];
+  let lastTag = false;
+
+  for (let index = 0; index < args.length; index += 1) {
+    const [, long, short, value] = /^(?:--(from|to)(?![^=])|-([ft]))=?(.*)$/.exec(args[index]) ?? [];
+
+    if (long || short) {
+      given[long ?? (short === 'f' ? 'from' : 'to')] = value || args[(index += 1)];
+    } else if (args[index] === '--from-last-tag') {
+      lastTag = true;
+    } else {
+      rest.push(args[index]);
+    }
+  }
+
+  const { to = 'HEAD' } = given;
+  const from = given.from ?? (lastTag ? askGit('describe', '--tags', '--abbrev=0', '--first-parent') : '');
+
+  // Without a tag, or a value, there is no range to read.
+  if (
+    (!('from' in given || 'to' in given) && !from) ||
+    ('from' in given && !from) ||
+    rest.some((arg) => OTHERS.test(arg))
+  ) {
+    return undefined;
+  }
+
+  // In a clone without the whole history, commits would be missing from the range unseen.
+  if (from && askGit('merge-base', from, to) === '') {
+    throw new Error(`${from} and ${to} have no commit in common here. In a CI, fetch the whole history`);
+  }
+
+  const commits = git(['rev-list', from ? `${from}..${to}` : to, '--'])
+    .split('\n')
+    .filter(Boolean);
+
+  return commits.length > 0 ? { commits, rest } : undefined;
+}
+
+/**
+ * The pull request a CI runs for, or the merge request in GitLab, from what the CI says by itself.
+ *
+ * @returns {{ title: string, merged: string } | undefined} `merged` is the first line a squash merge proposes.
+ */
+export function readPullRequest() {
+  const { env } = process;
+
+  if (env.CI_MERGE_REQUEST_TITLE) {
+    // GitLab marks a draft in its title, and merges it only without the mark.
+    const title = env.CI_MERGE_REQUEST_TITLE.replace(/^(?:draft: |\[draft\] |\(draft\) )/i, '');
+    return { title, merged: title };
+  }
+
+  const { pull_request: found } = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {};
+
+  return found?.title ? { title: found.title, merged: `${found.title} (#${found.number})` } : undefined;
+}
+
+/**
+ * The commit a squash merge of the range would make, so that its message can be judged by all of its files. No
+ * branch has it, and Git clears it away in time.
+ *
+ * @param {string} from @param {string} to
+ */
+export function squashed(from, to) {
+  const parent = askGit('merge-base', from, to) || from;
+  // A CI has no name set for Git.
+  const author = ['-c', 'user.name=Solo', '-c', 'user.email=solo@localhost'];
+
+  return git([...author, 'commit-tree', `${to}^{tree}`, '-p', parent, '-m', 'squashed']).trim();
+}

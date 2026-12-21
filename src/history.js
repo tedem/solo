@@ -1,0 +1,130 @@
+// Whether the commits of a push leave a clean history: in one line, finished, and nothing forgotten.
+import picomatch from 'picomatch';
+import { askGit, git } from './git.js';
+import { count } from './output.js';
+
+/** @typedef {{ text: string, hint: string, stops: boolean }} Found */
+
+/** How each finding counts: `stop` refuses the push, `warn` only says so. @type {Required<import('../types/index.js').HistoryConfig>} */
+const DEFAULTS = {
+  merges: 'stop',
+  unfinished: 'stop',
+  messages: 'stop',
+  unsigned: 'stop',
+  branches: 'warn',
+  pattern: /^(?:fixup|squash|amend)! |^(?:\w+(?:\([^)]*\))?!?: )?\[?(?:wip|tmp|temp)\b/i,
+  main: ['main', 'master'],
+  ignore: ['backup/**'],
+};
+
+/** @param {import('../types/index.js').SoloConfig} config */
+export const historySettings = ({ history }) => ({ ...DEFAULTS, ...(typeof history === 'object' ? history : {}) });
+
+/**
+ * The commits a push brings, oldest first: those no branch of a remote has. What is there already
+ * stays as it is.
+ *
+ * @param {import('./push.js').Pushed[]} pushed
+ */
+export function newCommits(pushed) {
+  const heads = pushed.filter(({ id, ref }) => id !== '' && ref.startsWith('refs/heads/'));
+  const known = heads
+    .map(({ before }) => before)
+    .filter((before) => before && askGit('cat-file', '-t', before) === 'commit');
+
+  return heads.length === 0
+    ? []
+    : git(['rev-list', '--reverse', '--topo-order', ...heads.map(({ id }) => id), '--not', '--remotes', ...known])
+        .split('\n')
+        .filter(Boolean);
+}
+
+/**
+ * What is not clean in commits.
+ *
+ * @param {ReturnType<typeof historySettings>} settings @param {string[]} commits
+ * @returns {Found[]}
+ */
+export function checkCommits({ merges, unfinished, unsigned, pattern }, commits) {
+  if (commits.length === 0) {
+    return [];
+  }
+
+  // Read in one go: a first push may bring thousands.
+  const log = git(['log', '--no-walk=unsorted', '--stdin', '--format=%h%x00%P%x00%s'], `${commits.join('\n')}\n`);
+
+  // Whether there is a signature, not whether it is good: that needs everybody's keys.
+  const raw = unsigned
+    ? git(['cat-file', '--batch'], `${commits.join('\n')}\n`).split(/^(?=[0-9a-f]{40,64} commit \d+$)/m)
+    : [];
+  const bare = raw
+    .filter((one) => !/^gpgsig(?:-sha256)? /m.test(one.split('\n\n', 1)[0]))
+    .map((one) => one.split(' ', 1)[0]);
+  /** @type {Found[]} */
+  const notSigned =
+    bare.length === 0
+      ? []
+      : [
+          {
+            text: `${bare.length === 1 ? `${bare[0].slice(0, 7)} is` : `${bare.length} commits are`} not signed`,
+            hint: `Sign ${bare.length === 1 ? 'it' : 'them'}:\ngit rebase --exec "git commit --amend --no-edit -S" ${askGit('rev-parse', '--verify', '--quiet', `${bare[0]}^`) ? `${bare[0].slice(0, 7)}~1` : '--root'}`,
+            stops: unsigned === 'stop',
+          },
+        ];
+
+  const found = log
+    .split('\n')
+    .filter(Boolean)
+    .flatMap((line) => {
+      const [id, parents, subject] = line.split('\0');
+
+      if (parents.includes(' ')) {
+        return merges
+          ? [
+              {
+                text: `${id} merges a branch: "${subject}"`,
+                hint: 'Keep the history in one line: "git pull --rebase" in place of a merge, or "git rebase" onto the branch.',
+                stops: merges === 'stop',
+              },
+            ]
+          : [];
+      }
+
+      return unfinished && subject.search(pattern) !== -1
+        ? [
+            {
+              text: `${id} is not finished: "${subject}"`,
+              hint: `Join it with the commit it belongs to, or give it a message:\ngit rebase -i ${askGit('rev-parse', '--verify', '--quiet', `${id}^`) ? `${id}~1` : '--root'}`,
+              stops: unfinished === 'stop',
+            },
+          ]
+        : [];
+    });
+
+  return [...found, ...notSigned];
+}
+
+/**
+ * Branches here with commits that a push of the main branch leaves out: work that may be forgotten.
+ *
+ * @param {ReturnType<typeof historySettings>} settings @param {import('./push.js').Pushed[]} pushed
+ * @returns {Found[]}
+ */
+export function openBranches({ branches, main, ignore }, pushed) {
+  const ignored = picomatch(ignore);
+
+  return pushed
+    .filter(({ id, ref }) => branches && id !== '' && main.some((name) => ref === `refs/heads/${name}`))
+    .flatMap(({ id, ref }) => {
+      const name = ref.slice('refs/heads/'.length);
+      const open = askGit('for-each-ref', 'refs/heads', `--no-merged=${id}`, '--format=%(refname:short)')
+        .split('\n')
+        .filter((other) => other !== '' && other !== name && !ignored(other));
+
+      return open.map((other) => ({
+        text: `the branch ${other} has ${count(Number(askGit('rev-list', '--count', `${id}..refs/heads/${other}`)), 'commit')} that ${name} does not`,
+        hint: '',
+        stops: branches === 'stop',
+      }));
+    });
+}

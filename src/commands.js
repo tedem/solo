@@ -1,0 +1,632 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { availableParallelism } from 'node:os';
+import { basename, dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { guideOf, writeAgents } from './agents.js';
+import { quickChecks } from './checks.js';
+import { commitStepByStep } from './commit.js';
+import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
+import { askGit, git } from './git.js';
+import { writeGuard } from './guard.js';
+import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
+import { installHooks } from './hooks.js';
+import { COMMIT, GUIDE, HEADED, MESSAGE_FILE, REFUSED_ONLY, SUBJECT } from './message-report.js';
+import {
+  alreadyHeaded,
+  block,
+  count,
+  duration,
+  good,
+  isHeaded,
+  print,
+  problem,
+  progress,
+  reported,
+  roomInBlock,
+  row,
+  tidy,
+} from './output.js';
+import { passedBefore } from './passed.js';
+import { fitted } from './project.js';
+import { checkProtected, commandsFor, filesBetween, pushedFiles, readPushed } from './push.js';
+import { namedRange, readPullRequest, readRange, squashed } from './range.js';
+import { checkTags, release as showRelease } from './release.js';
+import { readReport } from './reports.js';
+import { runStaged } from './staged.js';
+
+/** What `init` fits to a project and puts there, for the people there to change. Solo's own settings are another file. */
+const STARTER_CONFIG = new URL('../templates/solo.config.js', import.meta.url);
+
+/** The room for what `init` names. */
+const SETUP = 'solo.config.mjs'.length;
+
+/** Points Git at the project's hooks, and writes what AI agents read. Run by the `prepare` script after each install. */
+export async function install() {
+  const reason = installHooks();
+
+  if (reason) {
+    console.log(`solo: hooks not installed: ${reason}`);
+  } else {
+    await installAgents();
+  }
+
+  return 0;
+}
+
+/** Writes the files for AI agents when the config asks for them. A mistake in it does not stop an install. */
+async function installAgents() {
+  // No agent works in a CI.
+  if (process.env.CI) {
+    return [];
+  }
+
+  try {
+    const config = await readConfig();
+
+    return config.agents ? writeAgents(config, true) : writeGuard(config);
+  } catch (error) {
+    console.log(`solo: files for AI agents not written: ${error instanceof Error ? error.message : String(error)}`);
+
+    return [];
+  }
+}
+
+/** Adds the config and the `prepare` script, and installs the hooks. What is already there is kept. */
+export async function init() {
+  if (!existsSync('package.json') || !existsSync('.git')) {
+    print(
+      `${problem('this is not the top of a Git repository with a package.json', 'Go to that folder, or run "git init" and "npm init" first.')}\n`,
+    );
+    return 1;
+  }
+
+  const text = readFileSync('package.json', 'utf8');
+  const manifest = JSON.parse(text);
+  const prepare = manifest.scripts?.prepare;
+  const found = foundConfig();
+  const name = found || newConfig(manifest);
+  let done = 'already there';
+
+  if (!found) {
+    const { text: config, note } = fitted(readFileSync(STARTER_CONFIG, 'utf8'));
+    writeFileSync(name, config);
+    done = `added, ${note}`;
+  }
+
+  print(row('good', name, done, SETUP));
+
+  if (prepare === undefined || prepare === 'husky') {
+    manifest.scripts = { ...manifest.scripts, prepare: 'solo install' };
+    const indent = /^([ \t]+)"/m.exec(text)?.[1] ?? '  ';
+    writeFileSync('package.json', JSON.stringify(manifest, null, indent) + (text.endsWith('\n') ? '\n' : ''));
+    print(row('good', 'package.json', 'prepare script set', SETUP));
+  } else if (!prepare.includes('solo install')) {
+    print(row('warn', 'package.json', 'prepare script kept', SETUP));
+    print(`\n${problem(`Add "solo install" to it: "${prepare} && solo install"`, '', '', 'warn')}\n`);
+  }
+
+  const reason = installHooks();
+  print(row(reason ? 'bad' : 'good', 'Git hooks', reason || 'installed', SETUP));
+
+  for (const { file, done } of reason ? [] : await installAgents()) {
+    print(row('good', file, done, SETUP));
+  }
+
+  print(
+    `\n  ${reason ? 'Solve this, then run "npx solo install".' : `${good('Ready.')} Your settings are in ${name}.`}\n`,
+  );
+
+  return reason ? 1 : 0;
+}
+
+/**
+ * Checks a commit message with commitlint: the file Git names, or standard input without one.
+ * Options go to commitlint as they are, such as `--last`.
+ *
+ * @param {string[]} args
+ */
+export async function commitMsg(args) {
+  const config = await readConfig();
+
+  if (config.commitMessage === false) {
+    return 0;
+  }
+
+  const range = namedRange(args);
+
+  if (range) {
+    return showMessages(await checkMessages(range.commits, range.rest, true), guideOf(config));
+  }
+
+  const file = args.length === 1 && !args[0].startsWith('-') ? args[0] : '';
+
+  const made = args.includes('--last') || args.includes('-l') || (file !== '' && amendsMessageOnly());
+
+  return runCommitlint(file ? ['--edit', file] : args, {
+    // Its own files are judged, not those staged or changed since.
+    ...(made ? { COMMIT_REF: 'HEAD' } : {}),
+    [MESSAGE_FILE]: file,
+    [GUIDE]: guideOf(config),
+    [HEADED]: basename(file) === 'COMMIT_EDITMSG' && takeHeaded() ? '1' : '',
+  });
+}
+
+/**
+ * Shows each message of a range, and what is wrong with it.
+ *
+ * @param {{ code: number, output: string }[]} reports @param {string} guide
+ */
+function showMessages(reports, guide) {
+  const shown = reports.map(({ output }) => output.trimEnd()).filter(Boolean);
+  const code = Math.max(...reports.map((report) => report.code));
+
+  if (shown.length > 0) {
+    // What is wrong stands apart from the lines around it.
+    const lines = shown.map((output) => (output.includes('\n') ? `${output}\n` : output));
+    print(`${lines.join('\n').trimEnd()}\n${code !== 0 && guide ? `\n    The rules are in ${guide}.\n` : ''}`);
+  }
+
+  return code;
+}
+
+/**
+ * Whether the commit being made is the last one with another message. Git does not tell a hook about `--amend`,
+ * but it passes on the date of the commit it amends; an empty commit has one of its own.
+ */
+function amendsMessageOnly() {
+  const date = process.env.GIT_AUTHOR_DATE;
+
+  return (
+    !process.env.COMMIT_REF &&
+    Boolean(date) &&
+    date === askGit('show', '-s', '--date=raw', '--format=@%ad', 'HEAD') &&
+    askGit('diff', '--cached', '--name-only') === ''
+  );
+}
+
+/** The arguments that run commitlint with Solo's config. */
+function commitlint() {
+  const manifest = createRequire(import.meta.url).resolve('@commitlint/cli/package.json');
+  const { bin } = JSON.parse(readFileSync(manifest, 'utf8'));
+  const cli = join(dirname(manifest), typeof bin === 'string' ? bin : bin.commitlint);
+
+  return [cli, '--config', fileURLToPath(new URL('commitlint.config.js', import.meta.url))];
+}
+
+/** @param {string[]} args @param {Record<string, string>} more For its environment. @param {string} [message] */
+function runCommitlint(args, more, message) {
+  const { error, status } = spawnSync(process.execPath, [...commitlint(), ...args], {
+    stdio: [message === undefined ? 'inherit' : 'pipe', 'inherit', 'inherit'],
+    input: message,
+    env: { ...process.env, ...more },
+  });
+
+  if (error) {
+    throw error;
+  }
+
+  return status ?? 1;
+}
+
+/** Asks for a commit message step by step, then commits. @param {string[]} args For `git commit`. */
+export async function commit(args) {
+  const config = await readConfig();
+  const check = (/** @type {string} */ message) =>
+    config.commitMessage === false
+      ? 0
+      : runCommitlint([], { [MESSAGE_FILE]: '', [HEADED]: '1', [REFUSED_ONLY]: '1' }, message);
+
+  return commitStepByStep(config, check, args);
+}
+
+/** Writes what AI agents read before they propose a commit message. */
+export async function agents() {
+  const config = await readConfig();
+
+  if (config.agents === false) {
+    print(`${row('warn', 'Agents', `off in ${foundConfig()}`)}\n`);
+    return 0;
+  }
+
+  const written = writeAgents(config);
+  const room = roomFor(written.map(({ file }) => file));
+  print(`${written.map(({ file, done }) => row('good', file, done, room)).join('\n')}\n`);
+
+  return 0;
+}
+
+/** Shows the next release. @param {string[]} args */
+export const release = async (args) => showRelease(await readConfig(), args);
+
+/** Runs the quick checks, then the commands for the staged files with lint-staged. */
+export async function preCommit() {
+  const config = await readConfig();
+  const { commitMessage, staged } = config;
+  takeHeaded();
+
+  // `solo commit` has printed the name above its questions.
+  if (process.env[HEADED]) {
+    alreadyHeaded();
+  }
+
+  const start = performance.now();
+  const { ran, found } = quickChecks(config);
+
+  if (found.length > 0) {
+    print(row('bad', 'Quick checks', count(found.length, 'problem')));
+    print(`\n${found.map(({ text, hint, name }) => problem(text, hint, name)).join('\n')}\n`);
+    return 1;
+  }
+
+  if (ran > 0) {
+    print(row('good', 'Quick checks', `${ran} passed, ${duration(performance.now() - start)}`));
+  }
+
+  const halfStaged = staged ? halfStagedInFirstCommit() : [];
+
+  if (halfStaged.length > 0) {
+    print(row('bad', 'Staged files', halfStaged.join(', ')));
+    print(
+      `\n${problem('the first commit takes whole files only', 'A command that fails could lose what is not staged. Add the rest with "git add", or unstage the file.')}\n`,
+    );
+    return 1;
+  }
+
+  if (staged && !(await runStaged(staged, showsAll(config)))) {
+    return 1;
+  }
+
+  if (commitMessage === false) {
+    if (isHeaded()) {
+      print('');
+    }
+  } else if (isHeaded()) {
+    writeFileSync(headedFile(), '');
+  }
+
+  return 0;
+}
+
+/** A file that tells `commit-msg` that `pre-commit` printed Solo's name for this commit. */
+const headedFile = () =>
+  spawnSync('git', ['rev-parse', '--git-path', 'solo-headed'], { encoding: 'utf8' }).stdout.trim();
+
+/** Whether it was there; it is taken away, so that it counts once. */
+function takeHeaded() {
+  const file = headedFile();
+  const there = file !== '' && existsSync(file);
+
+  if (there) {
+    rmSync(file);
+  }
+
+  return there;
+}
+
+/**
+ * The files staged in part, when the repository has no commit yet. There lint-staged has nothing
+ * to go back to: when a command fails, it loses what was not staged.
+ */
+function halfStagedInFirstCommit() {
+  /** @param {string[]} args */
+  const git = (...args) => spawnSync('git', args, { encoding: 'utf8' });
+
+  if (git('rev-parse', '--verify', '--quiet', 'HEAD').status === 0) {
+    return [];
+  }
+
+  // Without a commit every file in the index is staged, so any change past it is half of one.
+  return git('diff', '--name-only', '-z').stdout.split('\0').filter(Boolean);
+}
+
+/** Checks what is pushed, then runs the commands that must pass, and stops at the first that does not. */
+export async function prePush() {
+  const config = await readConfig();
+  // Git gives the hook what is pushed; typed by hand there is nothing to read.
+  const reads =
+    config.tags ||
+    config.protect ||
+    config.history ||
+    [config.prePush].flat().some((entry) => typeof entry === 'object');
+  const pushed = readPushed(reads && !process.stdin.isTTY ? readFileSync(0, 'utf8') : '');
+  const { tags, found } = checkTags(config, pushed);
+  const refused = checkProtected(config.protect, pushed);
+  const commands = commandsFor(config.prePush, () => pushedFiles(pushed));
+  const fresh = config.history ? newCommits(pushed) : [];
+  const open = config.history ? openBranches(historySettings(config), pushed) : [];
+  const room = roomFor([
+    ...(tags.length > 0 ? ['Tags'] : []),
+    ...(refused.length > 0 ? ['Protected branch'] : []),
+    ...(fresh.length + open.length > 0 ? ['Git history'] : []),
+    ...commands.map(({ title }) => title),
+  ]);
+
+  for (const { title, name, problems } of [
+    { title: 'Protected branch', name: 'protect', problems: refused },
+    { title: 'Tags', name: 'tags', problems: found },
+  ]) {
+    if (problems.length > 0) {
+      print(row('bad', title, count(problems.length, 'problem'), room));
+      print(`\n${problems.map(({ text, hint }) => problem(text, hint, name)).join('\n')}\n`);
+      return 1;
+    }
+  }
+
+  if (tags.length > 0) {
+    print(row('good', 'Tags', tags.join(', '), room));
+  }
+
+  if (fresh.length + open.length > 0 && !(await showHistory(config, fresh, open, room))) {
+    return 1;
+  }
+
+  const { code, gap } = await runCommands(
+    commands,
+    showsAll(config),
+    room,
+    config.remember ? passedBefore() : undefined,
+  );
+
+  if (code === 0 && commands.length + tags.length + fresh.length + open.length > 0) {
+    print(`${gap}  ${good('All passed.')} Pushing…\n`);
+  }
+
+  return code;
+}
+
+/**
+ * Says what is not clean in the history, and whether it may go on.
+ *
+ * @param {import('../types/index.js').SoloConfig} config @param {string[]} commits
+ * @param {import('./history.js').Found[]} open @param {number} room
+ * @param {boolean} [messages] Whether to check the messages too.
+ */
+async function showHistory(config, commits, open, room, messages = true) {
+  const settings = historySettings(config);
+  const found = [...checkCommits(settings, commits), ...open];
+  const reports =
+    messages && settings.messages && config.commitMessage !== false
+      ? (await checkMessages(commits)).filter(({ code }) => code !== 0)
+      : [];
+  const stops = found.some((one) => one.stops) || (reports.length > 0 && settings.messages === 'stop');
+  const total = found.length + reports.length;
+
+  print(
+    row(
+      stops ? 'bad' : total > 0 ? 'warn' : 'good',
+      'Git history',
+      `${count(commits.length, 'commit')}${total > 0 ? `, ${count(total, stops ? 'problem' : 'warning')}` : ''}`,
+      room,
+    ),
+  );
+
+  if (total > 0) {
+    const lines = found
+      .map(({ text, hint, stops }) => problem(text, hint, 'history', stops ? 'bad' : 'warn'))
+      .join('\n');
+    print(`\n${[...(lines ? [lines] : []), ...reports.map(({ output }) => output.trimEnd())].join('\n\n')}\n`);
+  }
+
+  return !stops;
+}
+
+/**
+ * The checks of the hooks for commits already made, as in a CI: each message, what each commit
+ * adds, the name of the branch, and the commands of `prePush`.
+ *
+ * @param {string[]} args
+ */
+export async function check(args) {
+  const config = await readConfig();
+  const { from, to, commits, all } = readRange(args);
+  const commands = commandsFor(config.prePush, () => (from ? filesBetween(from, to) : undefined));
+  const pullRequest = config.pullRequest && config.commitMessage !== false && from ? readPullRequest() : undefined;
+  const room = roomFor(['Commit messages', ...(pullRequest ? [TITLE] : []), ...commands.map(({ title }) => title)]);
+  let failed = false;
+
+  if (config.commitMessage !== false && commits.length > 0) {
+    const reports = await checkMessages(commits);
+    const refused = reports.filter(({ code }) => code !== 0);
+    failed = refused.length > 0;
+    print(
+      row(
+        failed ? 'bad' : 'good',
+        'Commit messages',
+        failed ? `${refused.length} of ${commits.length} refused` : `${commits.length} passed`,
+        room,
+      ),
+    );
+
+    if (failed) {
+      print(`\n${refused.map(({ output }) => output.trimEnd()).join('\n\n')}\n`);
+    }
+  }
+
+  if (pullRequest && !(await checkTitle(pullRequest, squashed(from, to), room))) {
+    failed = true;
+  }
+
+  const ofBranch = quickChecks({ branch: config.branch });
+  const ofCommits = commits.map((commit) => ({ commit, ...quickChecks({ ...config, branch: false }, commit) }));
+  const ran = ofBranch.ran + (ofCommits[0]?.ran ?? 0);
+  const found = [
+    ...ofBranch.found,
+    ...ofCommits.flatMap(({ commit, found }) =>
+      found.map((one) => ({ ...one, text: `${one.text}, in commit ${commit.slice(0, 7)}` })),
+    ),
+  ];
+
+  if (found.length > 0) {
+    failed = true;
+    print(row('bad', 'Quick checks', count(found.length, 'problem'), room));
+    print(`\n${found.map(({ text, hint, name }) => problem(text, hint, name)).join('\n')}\n`);
+  } else if (ran > 0) {
+    print(row('good', 'Quick checks', `${ran} passed`, room));
+  }
+
+  if (config.history && !(await showHistory(config, all, [], room, false))) {
+    failed = true;
+  }
+
+  const { code, gap } = await runCommands(commands, showsAll(config), room);
+
+  if (failed || code !== 0) {
+    return code || 1;
+  }
+
+  print(`${gap}  ${good('All passed.')} ${count(commits.length, 'commit')} checked.\n`);
+
+  return 0;
+}
+
+/** The line for the title of a pull request. */
+const TITLE = 'Pull request title';
+
+/**
+ * Checks the title of a pull request as the commit message it becomes.
+ *
+ * @param {{ title: string, merged: string }} pullRequest @param {string} commit What it would be merged as.
+ * @param {number} room
+ */
+async function checkTitle({ title, merged }, commit, room) {
+  const more = { COMMIT_REF: commit, [COMMIT]: '', [SUBJECT]: TITLE.padEnd(room) };
+  let report = await checkMessage(title, more);
+
+  // The number GitHub adds counts in the length, but would hide a period before it.
+  if (report.code === 0 && merged !== title) {
+    report = await checkMessage(merged, more);
+  }
+
+  print(report.code === 0 ? row('good', TITLE, title, room) : `${report.output.trimEnd()}\n`);
+
+  return report.code === 0;
+}
+
+/**
+ * Checks the messages of commits, a few at a time, each by its own files.
+ *
+ * @param {string[]} commits @param {string[]} [options] For commitlint.
+ * @param {boolean} [passed] Whether to report those that pass too.
+ */
+async function checkMessages(commits, options = [], passed = false) {
+  /** @type {{ code: number, output: string }[]} */
+  const reports = [];
+  const atOnce = Math.min(availableParallelism(), 4);
+
+  for (let index = 0; index < commits.length; index += atOnce) {
+    reports.push(
+      ...(await Promise.all(
+        commits
+          .slice(index, index + atOnce)
+          .map((commit) =>
+            checkMessage(
+              git(['show', '-s', '--format=%B', commit]),
+              { COMMIT_REF: commit, [COMMIT]: commit.slice(0, 7), [REFUSED_ONLY]: passed ? '' : '1' },
+              options,
+            ),
+          ),
+      )),
+    );
+  }
+
+  return reports;
+}
+
+/**
+ * Checks one message, and keeps what there is to say of it.
+ *
+ * @param {string} message @param {Record<string, string>} more For the environment of commitlint.
+ * @param {string[]} [options] For commitlint.
+ */
+function checkMessage(message, more, options = []) {
+  const colors = process.stdout.isTTY && !process.env.NO_COLOR ? { FORCE_COLOR: '1' } : {};
+
+  return collect(
+    spawn(process.execPath, [...commitlint(), ...options], {
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, ...colors, [MESSAGE_FILE]: '', [HEADED]: '1', [REFUSED_ONLY]: '1', ...more },
+    }),
+    message,
+  );
+}
+
+/** The room for the titles of some lines. @param {string[]} titles */
+const roomFor = (titles) => Math.min(Math.max(0, ...titles.map((title) => title.length)), 40);
+
+/**
+ * Runs commands in order, and stops at the first that fails.
+ *
+ * @param {import('./push.js').Command[]} commands @param {boolean} all Whether those that pass show what they print.
+ * @param {number} room @param {ReturnType<typeof passedBefore>} [passed] What need not run again.
+ * @returns {Promise<{ code: number, gap: string }>} `gap` is what stands before a line that follows.
+ */
+async function runCommands(commands, all, room, passed) {
+  let gap = '\n';
+
+  for (const entry of commands) {
+    const { command, title, cwd } = entry;
+
+    if (passed?.has(entry)) {
+      print(row('good', title, 'passed before', room));
+      gap = '\n';
+      continue;
+    }
+
+    const start = performance.now();
+    const stop = progress(title, room);
+    const runIt = () =>
+      collect(
+        // Git writes what is pushed to the hook's input; the commands are not given it.
+        spawn(command, {
+          cwd,
+          shell: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: {
+            ...(process.stdout.isTTY && !process.env.NO_COLOR ? { FORCE_COLOR: '1' } : {}),
+            ...process.env,
+            ...(process.stdout.isTTY ? { COLUMNS: `${roomInBlock()}` } : {}),
+          },
+        }),
+      );
+    const { code, output } = await (passed ? passed.during(entry, runIt) : runIt()).finally(stop);
+    const report = code !== 0 && !all ? readReport(output) : undefined;
+    const found = report ? `${count(report.total, report.word)}, ` : '';
+    print(row(code === 0 ? 'good' : 'bad', title, `${found}${duration(performance.now() - start)}`, room));
+
+    if (code !== 0) {
+      print(
+        `\n${report ? reported(report) : block(tidy(output) ? output : `It ended with code ${code} and printed nothing.`)}\n`,
+      );
+      return { code, gap };
+    }
+
+    const shown = all && tidy(output) !== '';
+    gap = shown ? '' : '\n';
+
+    if (shown) {
+      print(`\n${block(output)}\n`);
+    }
+  }
+
+  return { code: 0, gap };
+}
+
+/**
+ * What a program prints, once it ends.
+ *
+ * @param {import('node:child_process').ChildProcess} child @param {string} [input]
+ * @returns {Promise<{ code: number, output: string }>}
+ */
+function collect(child, input) {
+  return new Promise((resolve, reject) => {
+    /** @type {Buffer[]} */
+    const chunks = [];
+    child.stdout?.on('data', (chunk) => chunks.push(chunk));
+    child.stderr?.on('data', (chunk) => chunks.push(chunk));
+    child.on('error', reject);
+    child.on('close', (status) => resolve({ code: status ?? 1, output: Buffer.concat(chunks).toString() }));
+    child.stdin?.end(input);
+  });
+}

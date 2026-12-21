@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="disc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6a3bb0"/><stop offset="1" stop-color="#220f45"/></linearGradient>
+    <linearGradient id="rim" x1=".15" y1="0" x2=".85" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".45" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient>
+    <linearGradient id="part" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9b8ff" stop-opacity=".5"/><stop offset="1" stop-color="#a566ff" stop-opacity=".38"/></linearGradient>
+    <linearGradient id="chip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".26"/><stop offset="1" stop-color="#fff" stop-opacity=".14"/></linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="14"/></filter>
+    <clipPath id="under"><rect x="823.0" y="432" width="250" height="72" rx="36.0"/></clipPath>
+  </defs>
+  <rect width="1280" height="640" fill="#000"/>
+  <g id="screen">
+    <circle cx="948" cy="320" r="236" fill="url(#disc)"/>
+    <circle cx="948.0" cy="238.0" r="96" fill="url(#part)"/>
+    <circle cx="897.8" cy="325.0" r="96" fill="url(#part)"/>
+    <circle cx="998.2" cy="325.0" r="96" fill="url(#part)"/>
+    <circle cx="948" cy="320" r="234.5" fill="none" stroke="url(#rim)" stroke-width="3"/>
+  </g>
+  <circle cx="948" cy="302" r="40" fill="#000" opacity=".35" filter="url(#soft)"/>
+  <circle cx="948" cy="296" r="40" fill="#fff"/>
+  <path d="M931 297l12 13l23 -27" fill="none" stroke="#6a3bb0" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="823.0" y="444" width="250" height="72" rx="36.0" fill="#000" opacity=".45" filter="url(#soft)"/>
+  <g clip-path="url(#under)"><use href="#screen" filter="url(#soft)"/><rect x="823.0" y="432" width="250" height="72" fill="#12082a" opacity=".45"/></g>
+  <rect x="824.0" y="433" width="248" height="70" rx="35.0" fill="url(#chip)" stroke="url(#rim)" stroke-width="2"/>
+  <text x="948" y="479.0" font-size="32" font-weight="600" text-anchor="middle" fill="#fff" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">git commit</text>
+  <text x="90" y="322" font-size="164" font-weight="600" letter-spacing="-5" fill="#fff" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">Solo</text>
+  <text x="96" y="392" font-size="36" font-weight="500" letter-spacing="-.6" fill="#a1a1a6" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">Git hooks, commit messages</text>
+  <text x="96" y="440" font-size="36" font-weight="500" letter-spacing="-.6" fill="#a1a1a6" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">and staged files in one package.</text>
+</svg>

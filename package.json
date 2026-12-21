@@ -1,0 +1,67 @@
+{
+  "name": "@tedem/solo",
+  "version": "0.0.0",
+  "description": "Git hooks, commit message checks and staged file checks in one package with one config file",
+  "keywords": [
+    "commit-message",
+    "commitlint",
+    "conventional-commits",
+    "git-hooks",
+    "lint-staged",
+    "pre-commit"
+  ],
+  "homepage": "https://github.com/tedem/solo#readme",
+  "bugs": "https://github.com/tedem/solo/issues",
+  "license": "MIT",
+  "author": "tedem",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tedem/solo.git"
+  },
+  "bin": {
+    "solo": "bin/solo.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "types"
+  ],
+  "type": "module",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "test": "node --test",
+    "check": "vp check",
+    "check:fix": "vp check --fix",
+    "types:check": "tsc",
+    "prepare": "node bin/solo.js install",
+    "prepublishOnly": "npm run types:check && npm test"
+  },
+  "dependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "@commitlint/types": "^21.3.0",
+    "@tedem/commitlint-plugin-radar": "^0.1.1",
+    "lint-staged": "^17.7.0",
+    "picomatch": "^4.0.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/picomatch": "^4.0.3",
+    "typescript": "^7.1.2",
+    "vite-plus": "1.11.1"
+  },
+  "engines": {
+    "node": ">=22.22.1"
+  }
+}
