@@ -755,6 +755,79 @@ test('a branch has a name that says what it brings', () => {
   assert.equal(solo('pre-commit').status, 0);
 });
 
+test('a branch may be for a release or named by a tool, and have a number of words', () => {
+  begin();
+  const check = (/** @type {string} */ name) => {
+    git('symbolic-ref', 'HEAD', `refs/heads/${name}`);
+    return solo('pre-commit');
+  };
+  const passes = [
+    'release/1.4.0',
+    'hotfix/1.4.1',
+    'release/1.5.0-beta.1',
+    'dependabot/npm_and_yarn/@types/node-26.1.0',
+  ];
+  const names = ['revert-12-feat/dark-theme', 'fix/12-login-redirect', 'feat/one-two-three-four-five', 'docs/readme'];
+
+  for (const setting of ['true', '{ words: 5 }']) {
+    config(`{ branch: ${setting} }`);
+
+    for (const name of [...passes, ...names]) {
+      const { status, output } = check(name);
+      assert.equal(status, 0, `${name}: ${output}`);
+    }
+
+    assert.match(check('release/v1.4.0').output, /by the version alone/);
+    assert.equal(check('feature/dark-theme').status, 1);
+  }
+
+  for (const [name, why] of [
+    ['feat/one-two-three-four-five-six', /at most 5 words/],
+    ['feat/new', /Say what the work is/],
+    ['fix/12', /Say what the work is/],
+    ['fix/login_page', /one hyphen/],
+    ['fix/login-2026-12-23', /Leave out the date/],
+  ]) {
+    assert.match(check(`${name}`).output, /** @type {RegExp} */ (why));
+  }
+
+  config('{ branch: true }');
+  assert.equal(check('feat/one-two-three-four-five-six').status, 0, 'only when asked for');
+  config(`{ branch: { words: 2, add: ['wip/*'] } }`);
+  assert.equal(check('wip/a_b').status, 0);
+  assert.equal(check('feat/a-b-c').status, 1);
+  config('{ branch: { words: 0 } }');
+  assert.match(check('main').output, /branch\.words is 0/);
+});
+
+test('a pull request from a fork may keep the name of its branch', () => {
+  config('{ commitMessage: false, branch: true }');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  const check = (/** @type {string} */ from) => {
+    const repo = (/** @type {string} */ name) => ({ repo: { full_name: name } });
+    write('node_modules/event.json', JSON.stringify({ pull_request: { head: repo(from), base: repo('a/b') } }));
+    Object.assign(env, {
+      GITHUB_BASE_REF: 'main',
+      GITHUB_HEAD_REF: 'My_Branch',
+      GITHUB_EVENT_PATH: join(dir, 'node_modules/event.json'),
+    });
+
+    try {
+      return solo('check').status;
+    } finally {
+      delete env.GITHUB_BASE_REF;
+      delete env.GITHUB_HEAD_REF;
+      delete env.GITHUB_EVENT_PATH;
+    }
+  };
+
+  assert.equal(check('c/b'), 1);
+  config('{ commitMessage: false, branch: { forks: false } }');
+  assert.equal(check('c/b'), 0);
+  assert.equal(check('a/b'), 1, 'the own ones are looked at');
+});
+
 test('release shows the version, the tag message and the notes', () => {
   const commit = (/** @type {string[]} */ ...messages) =>
     git('commit', '-q', '--allow-empty', ...messages.flatMap((message) => ['-m', message]));

@@ -73,7 +73,7 @@ Each part is an option of its own. A check that is not in the file does not run,
 | `fileSize`          | Stops a commit with a file over this size                                                                                                                                                    | Off          |
 | `lockfile`          | Stops a commit that changes the dependencies in `package.json` or `composer.json` without the lock file                                                                                      | Off          |
 | `author`            | Stops a commit with an author's address made up from the name of the computer, or not among yours                                                                                            | Off          |
-| `branch`            | Stops a commit on a branch with another name than `main`, `master` or one such as `feat/dark-theme`                                                                                          | Off          |
+| `branch`            | Stops a commit on a branch with another name than `main`, `master`, or one such as `feat/dark-theme` or `release/1.4.0`                                                                      | Off          |
 | `staged`            | Runs commands for the staged files before each commit, as [lint-staged takes them](https://github.com/lint-staged/lint-staged#configuration)                                                 | Off          |
 | `prePush`           | Runs one command, or several in order, before each push, and stops at the first that fails                                                                                                   | Off          |
 | `remember`          | Does not run a command of `prePush` [again for the same commit](#push-the-same-commit-again)                                                                                                 | Off          |
@@ -174,6 +174,30 @@ Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, suc
 | Rust                                | `dbg!`                                                                                                                                                    |
 | Python                              | `breakpoint` (and `pdb.set_trace`)                                                                                                                        |
 | Ruby                                | `binding.pry` (and `binding.irb`, `byebug`)                                                                                                               |
+
+### Name branches
+
+With `branch: true`, a branch is `main`, `master`, or one of these:
+
+| Form                                                   | Example                         |
+| ------------------------------------------------------ | ------------------------------- |
+| A commit type and a short name in lowercase            | `feat/dark-theme`               |
+| `release/` or `hotfix/`, and the version without a `v` | `release/1.4.0`, `hotfix/1.4.1` |
+| What a tool or GitHub names by itself                  | `dependabot/npm_and_yarn/vite`  |
+
+These settings change it:
+
+```js
+branch: {
+  words: 5,
+  add: ['wip/*'],
+  forks: false,
+},
+```
+
+- `words`: the most words a short name may have. An issue number in front doesn't count: `fix/12-login-redirect`. With it, dates, dots, underscores, and names that say nothing, such as `feat/new`, are refused too.
+- `add`: more names. `allow` takes the place of all of Solo's own instead.
+- `forks`: `false` lets a pull request from a fork keep its branch name in [`solo check`](#check-in-a-ci), since the branch goes away on merging.
 
 `protect` with `direct: true` lets a push go straight to the branch, and still keeps its history.
 

@@ -1,4 +1,5 @@
 // The quick checks before a commit: what should not get into the repository.
+import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import picomatch from 'picomatch';
 import { askGit, git } from './git.js';
@@ -333,26 +334,85 @@ function lockfile(setting, source) {
 }
 
 /** The types of a commit, then words in lowercase: `feat/dark-theme`. */
-const BRANCHES = ['main', 'master', '{feat,fix,perf,refactor,docs,test,style,build,ci,chore,revert}/+([a-z0-9._-])'];
+const WORK = /^(?:feat|fix|perf|refactor|docs|test|style|build|ci|chore|revert)\/([a-z0-9._-]+)$/;
+
+/** The branch of a release or a hotfix, with the version alone: `release/1.4.0`. */
+const VERSIONED = /^(?:release|hotfix)\/\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?$/;
+
+/** Branches that tools name by themselves: Dependabot, Renovate, release tools, and "Revert" and the merge queue on GitHub. */
+const TOOLS = /^(?:(?:dependabot|renovate|changeset-release|gh-readonly-queue)\/|release-please--|revert-\d+-)/;
+
+/** @type {(string | RegExp)[]} */
+const BRANCHES = ['main', 'master', WORK, VERSIONED, TOOLS];
+
+/** Says nothing about the work when it is the whole name. */
+const VAGUE = /^(?:changes?|fix|misc|new|stuff|temp|test|tmp|updates?|wip|work)$/;
+
+/** A day or a month in a name: `2026-12-23`. */
+const DATE = /(?:^|-)20\d{2}-?(?:0[1-9]|1[0-2])(?:-?(?:0[1-9]|[12]\d|3[01]))?(?:-|$)/;
+
+/**
+ * What is wrong with the short name of a branch, the part after the type, or an empty string.
+ *
+ * @param {string} name @param {number} words The most it may have. The number of an issue in front is none.
+ */
+function shortName(name, words) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) {
+    return 'Use lowercase letters and digits, with one hyphen between words.';
+  }
+
+  if (DATE.test(name)) {
+    return 'Leave out the date.';
+  }
+
+  const rest = name.replace(/^\d+(?:-|$)/, '');
+
+  if (rest === '' || VAGUE.test(rest)) {
+    return 'Say what the work is, such as "feat/dark-theme".';
+  }
+
+  return rest.split('-').length > words ? `Say it in at most ${words} words.` : '';
+}
+
+/** Whether GitHub runs this for a pull request from a fork, whose branch goes away on merging. */
+function isFromFork() {
+  const { GITHUB_EVENT_PATH: path } = process.env;
+  const { pull_request: found } = path ? JSON.parse(readFileSync(path, 'utf8')) : {};
+
+  return Boolean(found?.base?.repo) && found.head?.repo?.full_name !== found.base.repo.full_name;
+}
 
 /** @param {true | import('../types/index.js').BranchConfig} setting @returns {Found[]} */
 function branch(setting) {
-  const { allow = BRANCHES } = settings(setting);
+  const { allow = BRANCHES, add = [], words, forks = true } = settings(setting);
+
+  if (words !== undefined && !(Number.isInteger(words) && words > 0)) {
+    throw new Error(`branch.words is ${words}, not a number of words such as 5`);
+  }
+
   // On a pull request GitHub checks out a commit of its own, on no branch.
   const name = process.env.GITHUB_HEAD_REF || askGit('symbolic-ref', '--quiet', '--short', 'HEAD');
-  const fits = allow.some((pattern) =>
-    pattern instanceof RegExp ? pattern.test(name) : picomatch.isMatch(name, pattern),
-  );
+  const isOne = (/** @type {(string | RegExp)[]} */ patterns) =>
+    patterns.some((pattern) =>
+      pattern instanceof RegExp ? name.search(pattern) !== -1 : picomatch.isMatch(name, pattern),
+    );
+  const fits = isOne([...allow, ...add]);
+  // Solo's own form for work is the one with words to count.
+  const [, short] = WORK.exec(name) ?? [];
+  const wrong = words && short && allow === BRANCHES && !isOne(add) ? shortName(short, words) : '';
 
   // Without a name nothing is on a branch, as in a rebase.
-  if (name === '' || fits) {
+  if (name === '' || (fits && !wrong) || (!forks && isFromFork())) {
     return [];
   }
 
   const hint =
-    allow === BRANCHES
-      ? 'Name it by what it brings, such as "feat/dark-theme":'
-      : `It may be: ${allow.join(', ')}. Rename it:`;
+    wrong ||
+    (allow !== BRANCHES
+      ? `It may be: ${[...allow, ...add].join(', ')}. Rename it:`
+      : /^(?:release|hotfix)\//.test(name)
+        ? 'Name it by the version alone, such as "release/1.4.0":'
+        : 'Name it by what it brings, such as "feat/dark-theme":');
 
   return [{ text: `the branch is named "${name}"`, hint: `${hint}\ngit branch -m <name>` }];
 }

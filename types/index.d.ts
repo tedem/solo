@@ -109,6 +109,16 @@ export interface FileSizeConfig extends IgnoreConfig {
 export interface BranchConfig {
   /** Names a branch may have, as globs or regular expressions, in place of Solo's own. */
   allow?: (string | RegExp)[];
+  /** Names added to them. */
+  add?: (string | RegExp)[];
+  /**
+   * The most words after the type, such as `5`; an issue number in front doesn't count. With it, a name also has no
+   * date, no dots or underscores, and isn't a word that says nothing, such as `feat/new`. Only for Solo's own names, so
+   * not together with `allow`. Unless set, any number.
+   */
+  words?: number;
+  /** Whether `solo check` also looks at the branch of a pull request from a fork on GitHub. It does unless set. */
+  forks?: boolean;
 }
 
 export interface TagsConfig {
@@ -209,7 +219,7 @@ export interface SoloConfig {
   fileSize?: boolean | string | number | FileSizeConfig;
   /** Stops a commit that changes dependencies without the lock file; off unless set. */
   lockfile?: boolean | IgnoreConfig;
-  /** Stops a commit on a branch with another name than `main` or `feat/dark-theme`; off unless set. */
+  /** Stops a commit on a branch with another name than `main`, `feat/dark-theme`, or `release/1.4.0`; off unless set. */
   branch?: boolean | BranchConfig;
   /** Commands for the staged files, as lint-staged takes them; off unless set. */
   staged?: false | StagedConfig;
