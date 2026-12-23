@@ -91,7 +91,7 @@ Each part is an option of its own. A check that is not in the file does not run,
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `conventional` | [Conventional Commits](https://www.conventionalcommits.org/)                                                                                                                                                                                                |
 | `radar`        | The same, and [the general rules of radar](https://github.com/tedem/commitlint-plugin-radar#rules): the type fits the changed files, the subject starts with a verb, names keep their spelling, a breaking change has a `BREAKING CHANGE:` footer, and more |
-| `strict`       | Every rule of radar, a header of at most 50 characters, a body wrapped at 72, and a warning for a scope                                                                                                                                                     |
+| `strict`       | Every rule of radar, [its writing style](https://github.com/tedem/commitlint-plugin-radar#writing-style), a header of at most 50 characters without the `(#12)` of a squash merge, a body wrapped at 72, and a warning for a scope                          |
 
 The rules of radar know the folders of a Laravel app. In any other project, `solo init` finds the folders of your code and names them in `type-fits-files`; add a new one there, or a `feat` or `fix` that changes only that folder is refused. In a project without code yet, `init` leaves the rule off, for you to turn on later.
 
@@ -111,6 +111,17 @@ commitMessage: {
   },
 },
 ```
+
+The options you give a rule take the place of the ones the style gives it. In `strict`, two rules have some, so keep them when you add your own:
+
+```js
+rules: {
+  'code-in-backticks': [2, 'always', { more: true, names: { NEWS: 'NEWS.md' } }],
+  'header-length': [2, 'always', { max: 72 }],
+},
+```
+
+A length you set for `header-max-length`, commitlint's own rule, still counts: `strict` then leaves out `header-length`.
 
 Beside `style`, it takes commitlint's own settings: `rules`, `plugins`, `extends`, `ignores` and the rest. A key Solo does not know is an error, so a typo does not turn a check off unseen.
 
@@ -267,7 +278,7 @@ jobs:
 
 Name the commits yourself with `--from` and `--to`, such as `npx solo check --from v1.2.0`.
 
-A squash merge makes one commit of a pull request, and proposes its title as the message. With `pullRequest: true`, `solo check` holds the title to the rules of `commitMessage` too, with the files of the whole pull request and the number GitHub adds, such as `(#12)`. In GitLab it reads the title of the merge request. For a title that is changed later, have GitHub run the check again:
+A squash merge makes one commit of a pull request, and proposes its title as the message. With `pullRequest: true`, `solo check` holds the title to the rules of `commitMessage` too, with the files of the whole pull request. The number GitHub adds, such as `(#12)`, doesn't count toward the 50 characters of `strict`; it does in `header-max-length`, which the other styles use. In GitLab it reads the title of the merge request. For a title that is changed later, have GitHub run the check again:
 
 ```yaml
 on:

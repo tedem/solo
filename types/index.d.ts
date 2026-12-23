@@ -7,7 +7,10 @@ export type Style =
   | 'conventional'
   /** Conventional Commits and the general rules of `@tedem/commitlint-plugin-radar`. */
   | 'radar'
-  /** Every rule of radar, and the form of the message: a header of at most 50 characters, and a warning for a scope. */
+  /**
+   * Every rule of radar, its writing style, and the form of the message: a header of at most 50 characters, not counting
+   * the `(#12)` of a squash merge, and a warning for a scope.
+   */
   | 'strict';
 
 /**

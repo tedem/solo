@@ -43,6 +43,14 @@ const INSTEAD = {
 const HINTS = {
   'type-enum': 'Choose by what the change does: "feat" adds something, "fix" repairs it, "docs" explains it.',
   'header-max-length': 'Say it shorter. Details go in the body, after an empty line.',
+  // The one of radar, which leaves out the "(#12)" of a squash merge.
+  'header-length': 'Say it shorter. Details go in the body, after an empty line.',
+  'issue-footer': 'It goes last, after an empty line. "Closes" settles the issue, "Refs" only points to it.',
+  'breaking-change-capital': 'A phrase, such as "new names for all keys", may stay in lowercase.',
+  'numbers-in-words': 'A guess from the words alone. Leave it when it is a name or a measurement.',
+  'serial-comma': 'A guess from the words alone. Leave it when this is no list.',
+  'code-in-backticks':
+    'In a terminal, put the message in single quotes: between double ones, the shell runs what is in backticks.',
 };
 
 /** @param {import('@commitlint/types').FormattableProblem} found @param {import('./output.js').Tone} tone */

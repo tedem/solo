@@ -494,7 +494,7 @@ async function checkTitle({ title, merged }, commit, room) {
   const more = { COMMIT_REF: commit, [COMMIT]: '', [SUBJECT]: TITLE.padEnd(room) };
   let report = await checkMessage(title, more);
 
-  // The number GitHub adds counts in the length, but would hide a period before it.
+  // The number GitHub adds counts in the length of some rules, but would hide a period before it.
   if (report.code === 0 && merged !== title) {
     report = await checkMessage(merged, more);
   }

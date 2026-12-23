@@ -3,6 +3,7 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import radar from '@tedem/commitlint-plugin-radar';
 import { readConfig } from './config.js';
 
 /** @type {Record<string, string>} */
@@ -47,6 +48,17 @@ async function load(plugin) {
   return found.default ?? found;
 }
 
+/**
+ * A length set for `header-max-length` is the one that counts: the strict style has a rule of its own for it, which
+ * would hold the message to another. An older radar doesn't know that rule, and commitlint refuses one it doesn't know.
+ *
+ * @param {Record<string, unknown>} [rules]
+ */
+const withOneLength = (rules) =>
+  rules && 'header-max-length' in rules && !('header-length' in rules) && 'header-length' in radar.rules
+    ? { ...rules, 'header-length': [0] }
+    : rules;
+
 export default async () => {
   const { commitMessage } = await readConfig();
   const { style, extends: own, ...settings } = typeof commitMessage === 'object' ? commitMessage : {};
@@ -60,9 +72,12 @@ export default async () => {
     own === undefined ? [] : /** @type {string[]} */ ([own].flat()).map((name) => inProject(name, 'config') ?? name);
   const base = style ?? (own === undefined ? 'strict' : undefined);
 
+  const rules = base === 'strict' ? withOneLength(settings.rules) : settings.rules;
+
   return {
     formatter: fileURLToPath(new URL('message-report.js', import.meta.url)),
     ...settings,
+    ...(rules ? { rules } : {}),
     ...(settings.plugins ? { plugins: await Promise.all([settings.plugins].flat().map(load)) } : {}),
     extends: [...(base ? [STYLES[base]] : []), ...sets],
   };

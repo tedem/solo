@@ -14,10 +14,14 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import radar from '@tedem/commitlint-plugin-radar';
 import { messageFrom } from '../src/commit.js';
 
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(PACKAGE, 'bin/solo.js');
+
+/** Whether the installed radar is newer than 0.1.1: some of its rules are tested only then. */
+const KNOWS_LENGTH = 'header-length' in radar.rules;
 
 /** @type {string} */
 let dir;
@@ -267,6 +271,40 @@ test('the rules of radar come with the package, and the config changes them', ()
 
   config('{ commitMessage: false }');
   assert.equal(check('anything').status, 0);
+});
+
+test('the length of the header has a hint, and one the project sets counts', () => {
+  begin();
+  const check = (/** @type {string} */ message) => run(process.execPath, [BIN, 'commit-msg'], message);
+  const long = `docs: explain ${'x'.repeat(40)}`;
+  assert.match(check(long).output, /Say it shorter\. Details go in the body[\s\S]*$/);
+  assert.match(check(long).output, KNOWS_LENGTH ? /it has 54\s+header-length/i : /header-max-length/);
+  config(`{ commitMessage: { rules: { 'header-max-length': [2, 'always', 60] } } }`);
+  assert.equal(check(long).status, 0, 'as before, whichever rule the style has');
+  assert.equal(check(`${long}${'x'.repeat(10)}`).status, 1);
+});
+
+test('the stricter rules are for the strict style alone', { skip: !KNOWS_LENGTH && 'needs the next radar' }, () => {
+  begin();
+  const check = (/** @type {string} */ message) => run(process.execPath, [BIN, 'commit-msg'], message);
+  const messages = Object.entries({
+    'docs: explain page\n\nCloses #12': /"Closes: #12", not "Closes #12"[\s\S]*settles the issue/,
+    'docs: explain APP_ENV': /`APP_ENV`[\s\S]*single quotes/,
+    'docs: explain page\n\nIt closes at 3pm.': /"3:00 PM"/,
+    'docs: explain page after 3 clicks': /! .*"three clicks"[\s\S]*A guess/,
+  });
+
+  for (const [message, problem] of messages) {
+    config('{}');
+    assert.match(check(message).output, problem);
+
+    for (const style of ['radar', 'conventional']) {
+      config(`{ commitMessage: { style: '${style}' } }`);
+      const { status, output } = check(message);
+      assert.equal(status, 0, output);
+      assert.doesNotMatch(output, /!/);
+    }
+  }
 });
 
 test('one commit may skip a rule, through the hook too', () => {
@@ -1400,9 +1438,20 @@ test('check looks at the title of a pull request, as a squash merge takes it', (
   assert.match(check('feat: add page.').output, /leave out the period/, 'the number does not hide it');
   assert.match(check('docs: add page').output, /type-fits-files/, 'by the files of all commits');
 
-  const long = `feat: add ${'x'.repeat(37)}`;
-  assert.equal(check(long, 1).status, 1, 'the number counts');
-  assert.equal(check(long.slice(0, 45), 1).status, 0);
+  const long = `feat: add ${'x'.repeat(40)}`;
+  assert.equal(check(`${long}x`).status, 1);
+  assert.equal(check(long.slice(0, 44)).status, 0);
+
+  if (KNOWS_LENGTH) {
+    assert.equal(check(long).status, 0, 'the number does not count in the strict style');
+  }
+
+  config(
+    `{ commitMessage: { style: 'conventional', rules: { 'header-max-length': [2, 'always', 50] } }, pullRequest: true }`,
+  );
+  assert.equal(check(long).status, 1, "it counts in commitlint's own rule");
+  assert.equal(check(long.slice(0, 44)).status, 0);
+  config(`{ ${rules}, pullRequest: true }`);
 
   Object.assign(env, {
     CI_MERGE_REQUEST_DIFF_BASE_SHA: 'origin/main',
