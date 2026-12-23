@@ -78,11 +78,18 @@ const TITLES = 'Commit message'.length;
  * One thing and how it went, in one line.
  *
  * @param {Tone} tone @param {string} title @param {string} [detail] @param {number} [room] For the title.
+ * @param {number} [ms] How long it took, which stands last.
  */
-export function row(tone, title, detail = '', room = TITLES) {
+export function row(tone, title, detail = '', room = TITLES, ms) {
   const name = shorten(title, width() - 24);
+  const time = ms === undefined ? '' : duration(ms);
+  const left = width() - 6 - Math.max(name.length, room) - (time && detail ? time.length + 2 : 0);
+  const said = [
+    ...(detail ? [style('dim', shorten(detail, left) + (time && ','))] : []),
+    ...(ms === undefined ? [] : [timed(ms)]),
+  ].join(' ');
 
-  return `  ${mark(tone)} ${detail ? `${name.padEnd(room)}  ${style('dim', shorten(detail, width() - 6 - Math.max(name.length, room)))}` : name}`;
+  return `  ${mark(tone)} ${said ? `${name.padEnd(room)}  ${said}` : name}`;
 }
 
 /**
@@ -250,7 +257,7 @@ export function progress(title, room = TITLES) {
   let frame = 0;
   const tick = () => {
     const seconds = Math.floor((performance.now() - start) / 1000);
-    const time = seconds > 0 ? `  ${style('dim', `${seconds}s`)}` : '';
+    const time = seconds > 0 ? `  ${colored(`${seconds}s`, 'yellow')}` : '';
     process.stdout.write(
       `\r  ${style('yellow', FRAMES[frame++ % FRAMES.length])} ${shorten(title, width() - 24).padEnd(room)}${time}`,
     );
@@ -267,12 +274,19 @@ export function progress(title, room = TITLES) {
 }
 
 /** @param {number} ms */
-export const duration = (ms) =>
+const duration = (ms) =>
   ms < 1000
     ? `${Math.round(ms)}ms`
     : ms < 60_000
       ? `${(ms / 1000).toFixed(1)}s`
       : `${Math.floor(ms / 60_000)}m ${Math.floor((ms % 60_000) / 1000)}s`;
+
+/** A time in a color, its units dimmed in the same one. @param {string} time @param {'green' | 'yellow'} color */
+const colored = (time, color) =>
+  time.replace(/([\d.]+)([a-z]+)/g, (_, number, unit) => style(color, number + style('dim', unit)));
+
+/** How long something took: green under a second, and yellow from there on. @param {number} ms */
+const timed = (ms) => colored(duration(ms), ms < 1000 ? 'green' : 'yellow');
 
 /** @param {number} count @param {string} word */
 export const count = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;

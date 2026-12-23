@@ -1,6 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import lintStaged from 'lint-staged';
-import { block, count, duration, print, progress, reported, row } from './output.js';
+import { block, count, print, progress, reported, row } from './output.js';
 import { readReport } from './reports.js';
 
 const TITLE = 'Staged files';
@@ -68,7 +68,9 @@ export async function runStaged(config, all) {
       row(
         passed ? 'good' : 'bad',
         TITLE,
-        passed ? `${count(done, 'command')}, ${duration(performance.now() - start)}` : failed.join(', '),
+        passed ? count(done, 'command') : failed.join(', '),
+        undefined,
+        passed ? performance.now() - start : undefined,
       ),
     );
   }

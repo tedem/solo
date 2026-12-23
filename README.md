@@ -520,7 +520,7 @@ The output of a command is shown only when it fails, without progress bars and t
 SOLO_OUTPUT=all git push
 ```
 
-Colors follow the terminal, and `NO_COLOR` turns them off.
+The time a check took is green under a second, and yellow from there on. Colors follow the terminal, and `NO_COLOR` turns them off.
 
 ## Check a message by hand
 

@@ -17,7 +17,6 @@ import {
   alreadyHeaded,
   block,
   count,
-  duration,
   good,
   isHeaded,
   print,
@@ -262,7 +261,7 @@ export async function preCommit() {
   }
 
   if (ran > 0) {
-    print(row('good', 'Quick checks', `${ran} passed, ${duration(performance.now() - start)}`));
+    print(row('good', 'Quick checks', `${ran} passed`, undefined, performance.now() - start));
   }
 
   const halfStaged = staged ? halfStagedInFirstCommit() : [];
@@ -672,8 +671,8 @@ async function runCommands(commands, all, room, passed) {
       );
     const { code, output } = await (passed ? passed.during(entry, runIt) : runIt()).finally(stop);
     const report = code !== 0 && !all ? readReport(output) : undefined;
-    const found = report ? `${count(report.total, report.word)}, ` : '';
-    print(row(code === 0 ? 'good' : 'bad', title, `${found}${duration(performance.now() - start)}`, room));
+    const found = report ? count(report.total, report.word) : '';
+    print(row(code === 0 ? 'good' : 'bad', title, found, room, performance.now() - start));
 
     if (code !== 0) {
       print(

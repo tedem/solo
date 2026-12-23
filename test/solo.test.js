@@ -533,6 +533,33 @@ test('each problem says how to solve it, and colors follow the terminal', () => 
   env.NO_COLOR = '1';
 });
 
+test('the time of a check is green under a second, and yellow from there on', async () => {
+  const { row } = await import('../src/output.js');
+  const { FORCE_COLOR, NO_COLOR } = process.env;
+  delete process.env.NO_COLOR;
+  process.env.FORCE_COLOR = '1';
+
+  try {
+    const line = (/** @type {number} */ ms, detail = '') => row('good', 'npm test', detail, 8, ms);
+    const dim = (/** @type {string} */ text) => `\x1b[2m${text}\x1b[22m`;
+    assert.ok(line(999).endsWith(`npm test  \x1b[32m999${dim('ms')}\x1b[39m`));
+    assert.ok(line(1000).endsWith(`npm test  \x1b[33m1.0${dim('s')}\x1b[39m`));
+    assert.ok(line(65_000).endsWith(`\x1b[33m1${dim('m')}\x1b[39m \x1b[33m5${dim('s')}\x1b[39m`));
+    assert.ok(line(20, '2 passed').endsWith(`${dim('2 passed,')} \x1b[32m20${dim('ms')}\x1b[39m`));
+    process.env.NO_COLOR = '1';
+    delete process.env.FORCE_COLOR;
+    assert.equal(line(20, '2 passed'), '  ✓ npm test  2 passed, 20ms');
+  } finally {
+    delete process.env.NO_COLOR;
+    delete process.env.FORCE_COLOR;
+    Object.assign(
+      process.env,
+      FORCE_COLOR === undefined ? {} : { FORCE_COLOR },
+      NO_COLOR === undefined ? {} : { NO_COLOR },
+    );
+  }
+});
+
 test("a type that doesn't fit the files says how to name the folders of the app", () => {
   config('{}');
   git('add', '-A');
