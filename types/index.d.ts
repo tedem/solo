@@ -14,7 +14,7 @@ export type Style =
   | 'strict';
 
 /**
- * commitlint's own settings (`rules`, `plugins`, `ignores`, `helpUrl` and the rest), over a
+ * commitlint's own settings (`rules`, `plugins`, `ignores`, `helpUrl`, and the rest), over a
  * style, or over sets of rules of your own in `extends`.
  */
 export interface CommitMessageConfig extends Omit<UserConfig, 'rules'> {
@@ -30,7 +30,7 @@ export interface IgnoreConfig {
 }
 
 export interface SecretsConfig extends IgnoreConfig {
-  /** Globs of more files that hold secrets, beside `.env`, SSH keys and key stores. */
+  /** Globs of more files that hold secrets, beside `.env`, SSH keys, and key stores. */
   files?: string[];
   /** More secrets to look for, by name, or `false` for one of Solo's own to leave out. */
   patterns?: Record<string, RegExp | false>;
@@ -45,9 +45,9 @@ export interface DebugConfig extends IgnoreConfig {
 }
 
 export interface TodosConfig extends IgnoreConfig {
-  /** What counts as a task: `TODO`, `FIXME` and `HACK` at the start of a comment unless set. */
+  /** What counts as a task: `TODO`, `FIXME`, and `HACK` at the start of a comment unless set. */
   pattern?: RegExp;
-  /** What names its issue: `#12`, `ABC-12` or a link unless set. */
+  /** What names its issue: `#12`, `ABC-12`, or a link unless set. */
   issue?: RegExp;
 }
 
@@ -72,13 +72,13 @@ export interface ProtectConfig {
   direct?: boolean;
 }
 
-/** Whether a finding stops the push, is only said, or is not looked for. */
+/** Whether a finding stops the push, is only said, or isn't looked for. */
 export type Level = 'stop' | 'warn' | false;
 
 export interface HistoryConfig {
   /** Merge commits. `stop` unless set. */
   merges?: Level;
-  /** Commits made to be joined or finished later, such as `fixup! …` and `wip`. `stop` unless set. */
+  /** Commits made to be joined or finished later, such as `fixup! ...` and `wip`. `stop` unless set. */
   unfinished?: Level;
   /** Which first lines are unfinished, in place of Solo's own. */
   pattern?: RegExp;
@@ -103,9 +103,9 @@ export interface HistoryConfig {
 export interface PushCommand {
   /** The command. */
   run: string;
-  /** Globs of files: it runs when one of them changed. */
+  /** Globs of files: It runs when one of them changed. */
   files?: string | string[];
-  /** Globs of folders, such as `packages/*`: it runs in each that has a change. */
+  /** Globs of folders, such as `packages/*`: It runs in each that has a change. */
   in?: string | string[];
 }
 
@@ -174,7 +174,7 @@ export interface TagsConfig {
   message?: boolean | RegExp;
   /** Whether a tag must be signed. It must unless set. */
   signed?: boolean;
-  /** Whether it must be the version in `package.json`, `composer.json` or `Cargo.toml`, where one has it. It must unless set. */
+  /** Whether it must be the version in `package.json`, `composer.json`, or `Cargo.toml`, where one has it. It must unless set. */
   version?: boolean;
   /**
    * Whether a tag with a version in it must have the name of a release: `true` for the prefix and a full version, such as
@@ -193,7 +193,7 @@ export interface AgentsConfig {
   /** The file with the rules, which agents read before each message. `CONTRIBUTING.md` unless set. */
   guide?: string;
   /**
-   * The files to write: the first has the text, the others import it. `AGENTS.md`, `CLAUDE.md`
+   * The files to write: The first has the text, the others import it. `AGENTS.md`, `CLAUDE.md`,
    * and `GEMINI.md` unless set.
    */
   files?: string[];
@@ -207,7 +207,7 @@ export interface AgentsConfig {
   /** More to tell them, in Markdown. */
   text?: string;
   /**
-   * Stops Claude Code from skipping the hooks, with `--no-verify`, `SOLO=0` or another `core.hooksPath`. Each
+   * Stops Claude Code from skipping the hooks, with `--no-verify`, `SOLO=0`, or another `core.hooksPath`. Each
    * install writes it to `.claude/settings.local.json`, on this computer. Off unless set.
    */
   guard?: boolean;
@@ -269,7 +269,7 @@ export interface ReleaseConfig {
 export interface SoloConfig {
   /** The commit message check; `false` turns it off. On by default. */
   commitMessage?: boolean | CommitMessageConfig;
-  /** Stops a commit that adds keys, tokens or files such as `.env`; off unless set. */
+  /** Stops a commit that adds keys, tokens, or files such as `.env`; off unless set. */
   secrets?: boolean | SecretsConfig;
   /** Stops a commit with conflict markers left in it; off unless set. */
   conflicts?: boolean | IgnoreConfig;
@@ -299,7 +299,7 @@ export interface SoloConfig {
   /** Commands that must pass before a push, in order; off unless set. */
   prePush?: false | string | PushCommand | (string | PushCommand)[];
   /**
-   * Does not run a command of `prePush` again on this computer when it passed for the same commit, with the same
+   * Doesn't run a command of `prePush` again on this computer when it passed for the same commit, with the same
    * packages and Node.js and no other changes. `solo check` runs them all. Off unless set.
    */
   remember?: boolean;
@@ -307,7 +307,7 @@ export interface SoloConfig {
   protect?: boolean | ProtectConfig;
   /** Looks at the commits of a push: merges, unfinished commits, refused messages, and branches left out; off unless set. */
   history?: boolean | HistoryConfig;
-  /** Stops a push of a version tag that is not signed, or whose message is not the one of the release; off unless set. */
+  /** Stops a push of a version tag that isn't signed, or whose message isn't the one of the release; off unless set. */
   tags?: boolean | TagsConfig;
   /** Has `solo check` look at the title of a pull request too, which a squash merge makes the commit message; off unless set. */
   pullRequest?: boolean;

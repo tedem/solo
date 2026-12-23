@@ -1,7 +1,7 @@
-// The checks of texts, by name. textlint finds what they look for: each is a pattern for a rule it has already.
+// The checks of texts, by name. textlint finds what they look for: Each is a pattern for a rule it has already.
 import * as radar from '@tedem/commitlint-plugin-radar';
 
-/** Version 0.1.1 has fewer of these: what it lacks is left out here. @type {any} */
+/** Version 0.1.1 has fewer of these: What it lacks is left out here. @type {any} */
 const { defaults, britishProblem, commaProblem, numberProblem } = radar;
 
 /**
@@ -36,7 +36,7 @@ export const BASIC = {
     write: (found) => found.split(' ', 1)[0],
     english: true,
   },
-  // The joiners U+200C and U+200D stay: emoji and many scripts need them.
+  // The joiners U+200C and U+200D stay: Emoji and many scripts need them.
   invisible: {
     pattern: new RegExp(String.raw`(?<!${UNSPACED})\u200B(?!${UNSPACED})|[\u2060\uFEFF]`, 'gu'),
     say: (found) => `there is an invisible character, ${code(found)},`,

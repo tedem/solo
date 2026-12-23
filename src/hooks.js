@@ -33,7 +33,7 @@ const OWN = ['commit-msg', 'pre-commit', 'pre-push'];
  * Git runs a hook at the top of the worktree it is for, so the paths in it are that worktree's own.
  *
  * @param {string} name @param {string} solo The command that runs Solo.
- * @param {string} missing The test in `sh` for a worktree whose packages are not installed.
+ * @param {string} missing The test in `sh` for a worktree whose packages aren't installed.
  */
 const runner = (name, solo, missing) => `#!/usr/bin/env sh
 # Written by "solo install". Runs ${HOOKS_DIR}/${name} when there is one${OWN.includes(name) ? `, and "solo ${name}" when not` : ''}.
@@ -93,7 +93,7 @@ function runnersDir() {
 /**
  * Points Git at the project's hooks.
  *
- * @returns {string} Why it could not, or an empty string.
+ * @returns {string} Why it couldn't, or an empty string.
  */
 export function installHooks() {
   if (process.env.SOLO === '0') {

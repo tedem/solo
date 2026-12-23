@@ -56,7 +56,7 @@ export async function install() {
   return 0;
 }
 
-/** Writes the files for AI agents when the config asks for them. A mistake in it does not stop an install. */
+/** Writes the files for AI agents when the config asks for them. A mistake in it doesn't stop an install. */
 async function installAgents() {
   // No agent works in a CI.
   if (process.env.CI) {
@@ -173,7 +173,7 @@ function showMessages(reports, guide) {
 }
 
 /**
- * Whether the commit being made is the last one with another message. Git does not tell a hook about `--amend`,
+ * Whether the commit being made is the last one with another message. Git doesn't tell a hook about `--amend`,
  * but it passes on the date of the commit it amends; an empty commit has one of its own.
  */
 function amendsMessageOnly() {
@@ -380,7 +380,7 @@ function takeHeaded() {
 
 /**
  * The files staged in part, when the repository has no commit yet. There lint-staged has nothing
- * to go back to: when a command fails, it loses what was not staged.
+ * to go back to: When a command fails, it loses what wasn't staged.
  */
 function halfStagedInFirstCommit() {
   /** @param {string[]} args */
@@ -394,7 +394,7 @@ function halfStagedInFirstCommit() {
   return git('diff', '--name-only', '-z').stdout.split('\0').filter(Boolean);
 }
 
-/** Checks what is pushed, then runs the commands that must pass, and stops at the first that does not. */
+/** Checks what is pushed, then runs the commands that must pass, and stops at the first that doesn't. */
 export async function prePush() {
   const config = await readConfig();
   // Git gives the hook what is pushed; typed by hand there is nothing to read.
@@ -450,7 +450,7 @@ export async function prePush() {
 }
 
 /**
- * Says what is not clean in the history, and whether it may go on.
+ * Says what isn't clean in the history, and whether it may go on.
  *
  * @param {import('../types/index.js').SoloConfig} config @param {string[]} commits
  * @param {import('./history.js').Found[]} open @param {number} room
@@ -658,7 +658,7 @@ async function runCommands(commands, all, room, passed) {
     const stop = progress(title, room);
     const runIt = () =>
       collect(
-        // Git writes what is pushed to the hook's input; the commands are not given it.
+        // Git writes what is pushed to the hook's input; the commands aren't given it.
         spawn(command, {
           cwd,
           shell: true,

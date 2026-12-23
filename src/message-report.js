@@ -9,7 +9,7 @@ export const MESSAGE_FILE = 'SOLO_MESSAGE_FILE';
 /** Set when the hook before this one printed Solo's name. */
 export const HEADED = 'SOLO_HEADED';
 
-/** Set when a message that passes is not worth a line: the hook is about to say so. */
+/** Set when a message that passes isn't worth a line: The hook is about to say so. */
 export const REFUSED_ONLY = 'SOLO_REFUSED_ONLY';
 
 /** The file with the rules, named when a message is refused. */
@@ -18,7 +18,7 @@ export const GUIDE = 'SOLO_GUIDE';
 /** Names the commit whose message it is, when it is made already. */
 export const COMMIT = 'SOLO_COMMIT';
 
-/** What is checked, when it is not the message of a commit. */
+/** What is checked, when it isn't the message of a commit. */
 export const SUBJECT = 'SOLO_SUBJECT';
 
 /**

@@ -21,7 +21,7 @@ export const TYPES = {
   revert: 'takes back an earlier commit',
 };
 
-/** Ctrl+C or Escape: nothing is committed. */
+/** Ctrl+C or Escape: Nothing is committed. */
 class Cancelled extends Error {}
 
 /**
@@ -157,7 +157,7 @@ export async function commitStepByStep(config, check, args) {
 
       body = asksBody ? await type("Why, if the change doesn't say (may be empty)", body) : '';
       breaks = asksBreaking ? await type('What breaks, and what to do (may be empty)', breaks) : '';
-      // The strict style refuses a revert that does not name its commit.
+      // The strict style refuses a revert that doesn't name its commit.
       takesBack = kind === 'revert' && strict ? await type('Hash of the commit it takes back', takesBack) : '';
       closes = asksIssue ? await type('Issue it closes, such as 12 (may be empty)', closes) : '';
       message = messageFrom({ kind, scope, subject, body, breaks, takesBack, closes }, strict);

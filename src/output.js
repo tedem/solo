@@ -44,7 +44,7 @@ export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import
 
 let headed = false;
 
-/** Keeps the name from being printed: it is on the screen already, from the hook before. */
+/** Keeps the name from being printed: It's on the screen already, from the hook before. */
 export const alreadyHeaded = () => {
   headed = true;
 };
@@ -150,7 +150,7 @@ export function problem(text, hint, name, tone = 'bad', where = '', diff = []) {
 // eslint-disable-next-line no-control-regex -- Terminals are told so.
 const REDRAW = /\x1b\[(?:[01]?G|2K)/g;
 
-/** What else moves the cursor, clears the screen or hides something. Colors end in `m`, and stay. */
+/** What else moves the cursor, clears the screen, or hides something. Colors end in `m`, and stay. */
 // eslint-disable-next-line no-control-regex -- The same.
 const MOVES = /\x1b\[[\d;?]*[A-Za-ln-z]/g;
 

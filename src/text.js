@@ -43,7 +43,7 @@ export function foundTextlintrc(cwd = process.cwd()) {
 }
 
 /**
- * What the config asks for. A project with a config for textlint has made its choice: Solo's checks are not added to
+ * What the config asks for. A project with a config for textlint has made its choice: Solo's checks aren't added to
  * it unless they are asked for by name, and without a setting nothing runs, since the project runs textlint itself.
  *
  * @param {SoloConfig} config
@@ -98,7 +98,7 @@ export function textPaths(config, paths) {
 
 /**
  * Reads the texts of files: those staged, or those of a commit. One in another encoding than UTF-8 is left out, since
- * its letters cannot be told.
+ * its letters can't be told.
  *
  * @param {string[]} paths @param {string} [from] What stands before the path, such as `HEAD:`; the files here without it.
  * @returns {Text[]}
@@ -114,7 +114,7 @@ export const readTexts = (paths, from) =>
     }
   });
 
-/** The languages that a file may be named after, where the name does not mean something else. */
+/** The languages that a file may be named after, where the name doesn't mean something else. */
 const LANGUAGES =
   'ar|bg|bn|cs|da|de|el|es|et|fa|fi|fr|he|hi|hr|hu|ja|ko|lt|lv|ms|nb|nl|nn|pl|pt|ro|ru|sk|sl|sr|sv|ta|th|tr|uk|ur|vi|zh';
 const OTHER_LANGUAGE = new RegExp(
@@ -147,7 +147,7 @@ function isEnglish({ path, text }) {
 const EXACT = /"(?:[^"\n]|\n(?!\s*\n))*"|“[^”]*”|\b[a-z][\w+.-]*:\/\/[^\s<>]+/gi;
 
 /**
- * Where the words are that a problem names at its end, such as `not "the lock file and the"`: what is found is the
+ * Where the words are that a problem names at its end, such as `not "the lock file and the"`: What is found is the
  * whole sentence there.
  *
  * @param {string} said @param {string} text @param {readonly [number, number]} range
@@ -173,7 +173,7 @@ function ownCheck(name, pattern, { message, replace }) {
   return {
     pattern,
     say: () => message ?? `there is something "${name}" looks for`,
-    // What stands around it is not seen here, so a pattern that asks for it takes the text as it is.
+    // What stands around it isn't seen here, so a pattern that asks for it takes the text as it is.
     ...(replace === undefined ? {} : { write: (found) => (once.test(found) ? found.replace(once, replace) : replace) }),
   };
 }
@@ -368,7 +368,7 @@ export function changedTexts(config, diff = ['--cached'], from = ':') {
   }));
 }
 
-/** All texts of the project that Git does not ignore. @param {SoloConfig} config */
+/** All texts of the project that Git doesn't ignore. @param {SoloConfig} config */
 export const allTexts = (config) =>
   textPaths(config, [
     ...new Set(askGit('ls-files', '-z', '--cached', '--others', '--exclude-standard').split('\0')),

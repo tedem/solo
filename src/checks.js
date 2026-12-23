@@ -1,4 +1,4 @@
-// The quick checks before a commit: what should not get into the repository.
+// The quick checks before a commit: what shouldn't get into the repository.
 import { readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import picomatch from 'picomatch';
@@ -7,7 +7,7 @@ import { askGit, git } from './git.js';
 /**
  * @typedef {import('../types/index.js').SoloConfig} SoloConfig
  * @typedef {{ text: string, hint?: string }} Found
- * @typedef {{ path: string, line: number, text: string, open?: boolean }} AddedLine `open`: the file ends here, without a newline.
+ * @typedef {{ path: string, line: number, text: string, open?: boolean }} AddedLine `open`: The file ends here, without a newline.
  * @typedef {{ diff: string[], before: string, after: string, commit?: string, lines: () => AddedLine[] }} Source What is checked: arguments for `git diff`, and what stands before a path on each side.
  */
 
@@ -143,7 +143,7 @@ const hasNamed = (text) =>
 /** @type {Record<string, RegExp | ((text: string) => boolean)>} */
 const SECRETS = {
   'private key': /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----/,
-  // "untrusted comment: … secret key" in base64, as Tauri and minisign write them.
+  // "untrusted comment: ... secret key" in base64, as Tauri and minisign write them.
   'signing key':
     /dW50cnVzdGVkIGNvbW1lbnQ6IHJzaWdu[I]GVuY3J5cHRlZCBzZWNyZXQga2V5|untrusted[ ]comment: (?:minisign|rsign) encrypted secret key/,
   'AWS key': /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
@@ -179,7 +179,7 @@ function secrets(setting, source) {
     hint: `Take it out with "git rm --cached ${path}" and add it to .gitignore.`,
   }));
 
-  // The secret itself is never shown: terminals are shared and logged.
+  // The secret itself is never shown: Terminals are shared and logged.
   for (const { path, line, text } of source.lines()) {
     const kind =
       !paths.includes(path) &&
@@ -446,7 +446,7 @@ const LEFTOVERS = {
   'binding.pry': { files: '**/*.{rb,erb,rake}', pattern: /\bbinding\.(?:pry|irb)\b|^\s*byebug\b/ },
 };
 
-/** A line that is a comment as a whole: what is in it does not run. */
+/** A line that is a comment as a whole: What is in it doesn't run. */
 const COMMENT = /^\s*(?:\/\/|#(?!\[)|\*|\/\*|\{\{--|<!--)/;
 
 /** @param {true | import('../types/index.js').DebugConfig} setting @param {Source} source @returns {Found[]} */
@@ -497,7 +497,7 @@ function whitespace(setting, source) {
   const meant = matcher(['*.md', '*.mdx', '*.patch', '*.diff']);
   // Written by drawing programs, which leave it out.
   const drawn = matcher(['*.svg']);
-  /** One finding for each file and kind: a file saved with other line ends has thousands. @type {Map<string, { text: string, lines: number[] }>} */
+  /** One finding for each file and kind: A file saved with other line ends has thousands. @type {Map<string, { text: string, lines: number[] }>} */
   const found = new Map();
   const add = (/** @type {string} */ text, /** @type {AddedLine} */ { path, line }) => {
     const key = `${path}\0${text}`;
@@ -553,7 +553,7 @@ function fileNames(setting, source) {
 
   const clashes = new Set(
     changed.flatMap((path) => {
-      // The first part that clashes says it all: what is in two such folders clashes as well.
+      // The first part that clashes says it all: What is in two such folders clashes as well.
       const part = parts(path).find((one) => (seen.get(one.toLowerCase())?.size ?? 0) > 1);
       return part ? [[...(seen.get(part.toLowerCase()) ?? [])].sort().join(' and ')] : [];
     }),
@@ -565,7 +565,7 @@ function fileNames(setting, source) {
   }));
 }
 
-/** A task in a comment, and what makes it one that can be found again: an issue, a ticket or a link. */
+/** A task in a comment, and what makes it one that can be found again: an issue, a ticket, or a link. */
 const TASK = /(?:\/\/|\/?\*|#|<!--|--|;)\s*@?(TODO|FIXME|HACK)\b/;
 const ISSUE = /#\d+|\b[A-Z][A-Z0-9]+-\d+\b|https?:\/\//;
 

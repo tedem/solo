@@ -176,8 +176,8 @@ function gitSkips(args, pushes) {
 }
 
 /**
- * What a line of shell skips the hooks with, or an empty string. It reads what is written there: a script that does
- * the same is not seen.
+ * What a line of shell skips the hooks with, or an empty string. It reads what is written there: A script that does
+ * the same isn't seen.
  *
  * @param {string} line @param {boolean} [pushes] Whether to look for a push instead.
  * @returns {string}
@@ -254,7 +254,7 @@ function guardPath() {
 }
 
 /**
- * Adds the guard to Claude Code's settings, or takes it out when the project does not ask for it. The rest stays.
+ * Adds the guard to Claude Code's settings, or takes it out when the project doesn't ask for it. The rest stays.
  *
  * @param {import('../types/index.js').SoloConfig} config
  * @returns {{ file: string, done: string }[]} Nothing when there is nothing to say.

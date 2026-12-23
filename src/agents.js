@@ -110,7 +110,7 @@ function leaveOut(files) {
  * Writes the files. Only the part between Solo's marks is changed; the rest of a file stays.
  *
  * @param {import('../types/index.js').SoloConfig} config
- * @param {boolean} [unasked] On an install: a file in the repository is left as it is then.
+ * @param {boolean} [unasked] On an install: A file in the repository is left as it is then.
  * @returns {{ file: string, done: string }[]}
  */
 export function writeAgents(config, unasked = false) {

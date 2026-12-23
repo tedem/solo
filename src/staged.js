@@ -22,7 +22,7 @@ export async function runStaged(config, all) {
   /** @type {string[]} */
   const said = [];
 
-  /** @param {boolean} keep Whether a line that is not a command's result is worth showing. */
+  /** @param {boolean} keep Whether a line that isn't a command's result is worth showing. */
   const listen =
     (keep) =>
     (/** @type {unknown[]} */ ...parts) => {
@@ -62,7 +62,7 @@ export async function runStaged(config, all) {
     stop?.();
   }
 
-  // Nothing matched the patterns: there is nothing to say.
+  // Nothing matched the patterns: There is nothing to say.
   if (!passed || done > 0) {
     print(
       row(

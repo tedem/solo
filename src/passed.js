@@ -1,4 +1,4 @@
-// The commands of `prePush` that passed, for `remember`: one that did is not run again for the same commit.
+// The commands of `prePush` that passed, for `remember`: One that did isn't run again for the same commit.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -7,7 +7,7 @@ import { askGit, git } from './git.js';
 /** How many are kept; the oldest go first. */
 const KEPT = 100;
 
-/** What says which packages are installed. Git leaves them out, so a commit does not tell. */
+/** What says which packages are installed. Git leaves them out, so a commit doesn't tell. */
 const INSTALLED = [
   'node_modules/.package-lock.json',
   'node_modules/.pnpm/lock.yaml',
@@ -17,8 +17,8 @@ const INSTALLED = [
 ];
 
 /**
- * What a command runs on: the commit, the packages and Node.js. An empty string when it cannot be told, or when the
- * files are not those of the commit.
+ * What a command runs on: the commit, the packages, and Node.js. An empty string when it can't be told, or when the
+ * files aren't those of the commit.
  */
 function state() {
   try {
@@ -37,7 +37,7 @@ function state() {
   }
 }
 
-/** The list, in Git's own folder: each worktree has one. */
+/** The list, in Git's own folder: Each worktree has one. */
 const listPath = () => askGit('rev-parse', '--git-path', 'solo/passed');
 
 /** @param {string} path */
@@ -66,8 +66,8 @@ export function passedBefore() {
     },
 
     /**
-     * Runs a command, and remembers it when it passes. One that changed a file, or during which one was changed, is
-     * not remembered.
+     * Runs a command, and remembers it when it passes. One that changed a file, or during which one was changed,
+     * isn't remembered.
      *
      * @template {{ code: number }} Result
      * @param {import('./push.js').Command} command @param {() => Promise<Result>} run

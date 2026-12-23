@@ -67,7 +67,7 @@ export function readRange(args) {
 const OTHERS = /^(?:--(?:path|git-log-args|cwd|last|edit|env|help|version|print-config)(?:=|$)|-[dleEhv])/;
 
 /**
- * The commits `solo commit-msg` is asked for with `--from`, `--to` or `--from-last-tag`.
+ * The commits `solo commit-msg` is asked for with `--from`, `--to`, or `--from-last-tag`.
  *
  * @param {string[]} args
  * @returns {{ commits: string[], rest: string[] } | undefined} Newest first, with the other options. Nothing when

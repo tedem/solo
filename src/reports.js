@@ -10,7 +10,7 @@ import { tidy } from './output.js';
  */
 /** @typedef {{ problems: Found[], total: number, word: string, rest: string }} Report `rest` is what else was printed. */
 
-/** Puts the lines of a table's cell together: a word as long as the cell was cut. @param {string[]} lines @param {number} room */
+/** Puts the lines of a table's cell together: A word as long as the cell was cut. @param {string[]} lines @param {number} room */
 const joined = (lines, room) =>
   lines.reduce((text, line, index) => {
     const before = lines[index - 1];
@@ -164,7 +164,7 @@ function splitAt(lines, test) {
 }
 
 /**
- * The failed tests of Vitest: each with its names, the error, the difference and the way there.
+ * The failed tests of Vitest: each with its names, the error, the difference, and the way there.
  *
  * @param {string[]} lines @returns {Report | undefined}
  */
@@ -282,7 +282,7 @@ function pest(lines) {
 
 /**
  * The problems in what a command printed, or nothing when no tool here is known in it or not all
- * of them were found: then it is shown as it is.
+ * of them were found: Then it's shown as it is.
  *
  * @param {string} output
  * @returns {Report | undefined}

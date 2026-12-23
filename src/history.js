@@ -41,7 +41,7 @@ export function newCommits(pushed) {
 }
 
 /**
- * What is not clean in commits.
+ * What isn't clean in commits.
  *
  * @param {ReturnType<typeof historySettings>} settings @param {string[]} commits
  * @returns {Found[]}
@@ -51,10 +51,10 @@ export function checkCommits({ merges, unfinished, unsigned, unverified, pattern
     return [];
   }
 
-  // Read in one go: a first push may bring thousands.
+  // Read in one go: A first push may bring thousands.
   const log = git(['log', '--no-walk=unsorted', '--stdin', '--format=%h%x00%P%x00%s'], `${commits.join('\n')}\n`);
 
-  // Whether there is a signature, not whether it is good: that needs everybody's keys.
+  // Whether there is a signature, not whether it is good: That needs everybody's keys.
   const raw =
     unsigned || unverified
       ? git(['cat-file', '--batch'], `${commits.join('\n')}\n`).split(/^(?=[0-9a-f]{40,64} commit \d+$)/m)
@@ -74,7 +74,7 @@ export function checkCommits({ merges, unfinished, unsigned, unverified, pattern
           },
         ];
 
-  // Asked only when wanted: it runs a program for each signature.
+  // Asked only when wanted: It runs a program for each signature.
   const doubtful = unverified
     ? git(['log', '--no-walk=unsorted', '--stdin', '--format=%H %G?'], `${commits.join('\n')}\n`)
         .split('\n')

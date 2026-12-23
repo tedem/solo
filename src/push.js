@@ -46,7 +46,7 @@ export function checkProtected(setting, pushed) {
       return [{ text: `this push deletes ${name}`, hint: 'The branch is protected.' }];
     }
 
-    // Without the commit that is there, nothing says it would stay: fetch first.
+    // Without the commit that is there, nothing says it would stay: Fetch first.
     if (askGit('merge-base', before, id) !== before) {
       return [
         {
@@ -72,7 +72,7 @@ export const filesBetween = (from, to) =>
   askGit('diff', '--name-only', '--no-renames', '-z', `${from}...${to}`).split('\0').filter(Boolean);
 
 /**
- * The files a push changes, or nothing when it cannot be told: then all count as changed.
+ * The files a push changes, or nothing when it can't be told: Then all count as changed.
  *
  * @param {Pushed[]} pushed
  */

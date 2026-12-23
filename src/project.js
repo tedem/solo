@@ -12,7 +12,7 @@ import { foundTextlintrc } from './text.js';
 const CODE =
   /\.([cm]?[jt]sx?|vue|svelte|astro|css|s[ac]ss|less|html|php|twig|rs|go|py|rb|erb|swift|kts?|java|cs|fs|dart|exs?|c|cc|cpp|h|hpp|m|mm|lua|sh|sql|zig|scala|clj|hs|ml)$/i;
 
-/** Folders that hold no code of the app, whatever is in them: those with a dot in front are left out too. */
+/** Folders that hold no code of the app, whatever is in them: Those with a dot in front are left out too. */
 const NOT_APP = new Set(
   `test tests __tests__ spec specs e2e cypress playwright fixtures __mocks__ doc docs example examples demo demos
   bench benches benchmark benchmarks script scripts tool tools tooling dev deploy docker ci art build dist out output
@@ -29,7 +29,7 @@ const SETTINGS =
 /** Files of one language at the top, where a new one is code as well. */
 const ALIKE = /\.(go|py|rs|rb|swift|c|cc|cpp|h|lua|zig)$/i;
 
-/** Tests the rules of radar do not know by themselves. */
+/** Tests the rules of radar don't know by themselves. */
 const TESTS = [
   'test/**',
   'spec/**',
@@ -43,7 +43,7 @@ const TESTS = [
   '*Tests/**',
 ];
 
-/** Build files the rules of radar do not know by themselves. */
+/** Build files the rules of radar don't know by themselves. */
 const BUILD = [
   '**/Cargo.toml',
   'Cargo.lock',
@@ -61,7 +61,7 @@ const BUILD = [
   '{webpack,rollup,esbuild,tsup,tsdown,next,nuxt,astro,svelte}.config.{js,ts,mjs,mts,cjs}',
 ];
 
-/** A name in a glob, so that its own characters are not read as one. @param {string} name */
+/** A name in a glob, so that its own characters aren't read as one. @param {string} name */
 const literal = (name) => name.replace(/[\\*?[\]{}()!+]/g, '\\$&');
 
 /** @param {string} cwd @param {string} name @returns {any} */
@@ -73,7 +73,7 @@ function json(cwd, name) {
   }
 }
 
-/** The project's files that Git does not ignore. @param {string} cwd */
+/** The project's files that Git doesn't ignore. @param {string} cwd */
 const filesIn = (cwd) =>
   git(['-C', cwd, 'ls-files', '-z', '--cached', '--others', '--exclude-standard']).split('\0').filter(Boolean);
 
@@ -125,7 +125,7 @@ const matching = (globs, files) => {
 };
 
 /**
- * Commands the project has tools for, to propose: nothing here is turned on by itself.
+ * Commands the project has tools for, to propose: Nothing here is turned on by itself.
  *
  * @param {string} cwd
  * @param {string[]} files
@@ -202,7 +202,7 @@ function commandsOf(cwd, files) {
   return { staged, prePush };
 }
 
-/** The edition of Rust, which rustfmt does not read by itself. @param {string} cwd */
+/** The edition of Rust, which rustfmt doesn't read by itself. @param {string} cwd */
 const editionOf = (cwd) => /^edition\s*=\s*"(\d+)"/m.exec(readFileSync(join(cwd, 'Cargo.toml'), 'utf8'))?.[1] ?? '2021';
 
 /** A string as the config writes it. @param {string} text */

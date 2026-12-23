@@ -1,5 +1,5 @@
-// `solo release`: the version, the tag message and the notes of the next release, from the
-// commits since the last one. It only reads: the release itself stays with whoever makes it.
+// `solo release`: the version, the tag message, and the notes of the next release, from the
+// commits since the last one. It only reads: The release itself stays with whoever makes it.
 import { existsSync, readFileSync } from 'node:fs';
 import { isStrict } from './config.js';
 import { askGit, git } from './git.js';
@@ -13,7 +13,7 @@ const NOTES = { feat: 'Added', perf: 'Changed', revert: 'Changed', refactor: fal
 /** The headings of Keep a Changelog, in its order. */
 const HEADINGS = ['Breaking changes', 'Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
 
-/** The heading a feature belongs under when its verb says that it is not new. @type {Record<string, string | false>} */
+/** The heading a feature belongs under when its verb says that it isn't new. @type {Record<string, string | false>} */
 const VERBS = {
   ...Object.fromEntries(
     'adjust change extend improve increase limit lower move raise reduce rename reorder replace shorten simplify switch update'
@@ -55,7 +55,7 @@ function messages(range) {
   /** @type {Set<string>} */
   const undone = new Set();
 
-  // From the last one back: a revert that is itself taken back takes nothing back.
+  // From the last one back: A revert that is itself taken back takes nothing back.
   for (const { id, message } of [...commits].reverse()) {
     const hashes = undone.has(id) ? [] : takenBack(message);
     const here = commits.filter((commit) => hashes.some((hash) => commit.id.startsWith(hash)));
@@ -90,7 +90,7 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const page = () => /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/.exec(askGit('remote', 'get-url', 'origin'))?.[1];
 
 /**
- * What the commits up to `at` since the full version before it bring; pre-releases in between do not count. `calls` is false when they
+ * What the commits up to `at` since the full version before it bring; pre-releases in between don't count. `calls` is false when they
  * leave everything as it works, so that no release is due.
  *
  * @param {import('../types/index.js').ReleaseConfig} setting @param {string} [at] @param {string} [tag] The tag on `at`, when it is made already.
@@ -230,7 +230,7 @@ export function checkTags({ tags: setting, release: releasing = {} }, pushed) {
   const own = typeof setting === 'object' ? setting : {};
   const { message: wanted = true, signed = true, version: same = true, verify = false, commit = false } = own;
   const named = setting ? checkNames(own, prefix, pushed) : [];
-  // One with another name is made again, so what is in it does not matter yet.
+  // One with another name is made again, so what is in it doesn't matter yet.
   const rest = (setting ? pushed : []).filter(({ ref }) => !named.some((one) => one.ref === ref));
   const tags = rest.flatMap(({ id, ref }) => {
     const name = ref.startsWith('refs/tags/') ? ref.slice('refs/tags/'.length) : '';
@@ -405,7 +405,7 @@ export function release(config, [only, ...rest]) {
 
   for (const [type, title] of Object.entries({ ...NOTES, ...titles })) {
     if (title) {
-      // Also without lines: a heading keeps its place for the types that share it.
+      // Also without lines: A heading keeps its place for the types that share it.
       put(title, []);
 
       for (const { subject } of all.filter((change) => change.type === type && change.breaks === null)) {

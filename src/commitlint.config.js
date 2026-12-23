@@ -35,7 +35,7 @@ function inProject(name, kind) {
   return undefined;
 }
 
-/** A plugin named in the config. One that is not there is left to commitlint, which says so. @param {unknown} plugin */
+/** A plugin named in the config. One that isn't there is left to commitlint, which says so. @param {unknown} plugin */
 async function load(plugin) {
   const path = typeof plugin === 'string' ? inProject(plugin, 'plugin') : undefined;
 
@@ -49,7 +49,7 @@ async function load(plugin) {
 }
 
 /**
- * A length set for `header-max-length` is the one that counts: the strict style has a rule of its own for it, which
+ * A length set for `header-max-length` is the one that counts: The strict style has a rule of its own for it, which
  * would hold the message to another. An older radar doesn't know that rule, and commitlint refuses one it doesn't know.
  *
  * @param {Record<string, unknown>} [rules]

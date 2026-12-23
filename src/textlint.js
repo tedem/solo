@@ -1,4 +1,4 @@
-// Runs textlint, by its engine: the package `textlint` itself is a command with a server in it that Solo has no use for.
+// Runs textlint, by its engine: The package `textlint` itself is a command with a server in it that Solo has no use for.
 import { basename, dirname, resolve } from 'node:path';
 import { loadConfig } from '@textlint/config-loader';
 import { TextlintKernel } from '@textlint/kernel';
@@ -11,7 +11,7 @@ import comments from 'textlint-filter-rule-comments';
 /** @typedef {{ name: string, message: string, line: number, range: readonly [number, number], warns: boolean, fix?: { range: readonly [number, number], text: string } }} Message */
 
 /**
- * What a package exports: older ones are written in CommonJS and have it one level down.
+ * What a package exports: Older ones are written in CommonJS and have it one level down.
  *
  * @param {any} loaded
  */
@@ -30,7 +30,7 @@ const plugins = [
 const kernel = new TextlintKernel();
 
 /**
- * The rules, filters and plugins of the project's own config.
+ * The rules, filters, and plugins of the project's own config.
  *
  * @param {string} rc
  */
@@ -75,7 +75,7 @@ function ownConfig(rc) {
 }
 
 /**
- * A pattern as textlint takes it: it adds "g" and "u", and with "u" only what has a meaning may have a backslash.
+ * A pattern as textlint takes it: It adds "g" and "u", and with "u" only what has a meaning may have a backslash.
  *
  * @param {RegExp} pattern
  */

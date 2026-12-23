@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 
 /** @typedef {import('../types/index.js').SoloConfig} SoloConfig */
 
-/** The second is for a project whose package.json says `"type": "commonjs"`: there a `.js` file takes no `import`. */
+/** The second is for a project whose package.json says `"type": "commonjs"`: There, a `.js` file takes no `import`. */
 const CONFIG_FILES = ['solo.config.js', 'solo.config.mjs'];
 
 /** The config file the project has, or an empty string. */
@@ -58,7 +58,7 @@ function typeOf(cwd) {
 
 /**
  * Reads `solo.config.js` in `cwd`, where Git runs hooks: the top of the repository. Without
- * the file everything keeps its default. An unknown key is an error, so a typo does not turn a
+ * the file everything keeps its default. An unknown key is an error, so a typo doesn't turn a
  * check off unseen.
  *
  * @param {string} [cwd]
