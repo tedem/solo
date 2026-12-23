@@ -27,6 +27,7 @@ export default defineConfig({
   // whitespace: true, // no spaces at the end of a line, no Windows line ends
   // fileNames: true, // no two names that differ only in capitals
   // author: true, // an author's address that is set, not made up
+  // text: { style: 'strict' }, // one writing style in Markdown and text files; plain mistakes are found without it
   // branch: true, // main, or a name such as feat/dark-theme
 
   // Commands for the staged files, by pattern.

@@ -12,7 +12,7 @@ npm install
 
 `npm install` also sets up the Git hooks, which run Solo itself:
 
-- **pre-commit:** runs the quick checks: secrets, conflict markers, debug leftovers, tasks without an issue, whitespace, file names, large files, the author's address, the lock file and the name of the branch. Then it formats the staged files and runs the linter on them with `vp check --fix`.
+- **pre-commit:** runs the quick checks: secrets, conflict markers, debug leftovers, tasks without an issue, whitespace, file names, large files, the author's address, the lock file, and the name of the branch. Then it formats the staged files and runs the linter on them with `vp check --fix`, and looks for mistakes in the texts.
 - **commit-msg:** checks the message.
 - **pre-push:** stops a push that rewrites `main`, looks for merges, unfinished or unsigned commits, and refused messages, checks the name, the message, and the signature of a version tag, then runs the formatting and lint check, the type check, and the tests. Skip once with `git push --no-verify`.
 
@@ -44,6 +44,9 @@ src/
   commitlint.config.js     `commitMessage` in commitlint's own terms, with the styles
   message-report.js        What commitlint found, in Solo's words, and how to solve it
   checks.js                The quick checks before a commit
+  text.js                  Which texts are checked, and what is said of them
+  text-checks.js           The checks of texts, by name: patterns, and how to write what they find
+  textlint.js              Runs textlint with these checks, or with a project's own config
   commit.js                `solo commit`: asks for the message step by step
   release.js               `solo release`, and the check of version tags
   agents.js                `solo agents`: what AI agents read before a commit message
@@ -87,7 +90,7 @@ The shared rules decide. Here, "whoever uses the project" is someone whose proje
 
 - A new command, setting or check is `feat`. So is a new or clearer message: what Solo prints is part of what it does.
 - Solo passed what it should stop, stopped what it should pass, or said something untrue: `fix`.
-- A new version of commitlint, lint-staged or radar is `build`. When it changes what Solo accepts or does, the body says so.
+- A new version of commitlint, lint-staged, textlint, or radar is `build`. When it changes what Solo accepts or does, the body says so.
 - A removed or renamed command or setting, a file in `.solo/` that has to change, or a newer Node.js is breaking, since a project has to act on it.
 
 ## Releases

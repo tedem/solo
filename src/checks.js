@@ -12,7 +12,7 @@ import { askGit, git } from './git.js';
  */
 
 /** A test of whether a path matches one of the globs; one without a slash fits a name in any folder. @param {string[]} [globs] */
-const matcher = (globs = []) => {
+export const matcher = (globs = []) => {
   const tests = globs.map((glob) => picomatch(glob, { dot: true, basename: !glob.includes('/') }));
 
   return (/** @type {string} */ path) => tests.some((test) => test(path));
@@ -21,19 +21,18 @@ const matcher = (globs = []) => {
 /** The settings of a check that may be only `true`. @template T @param {true | T} setting @returns {Partial<T>} */
 const settings = (setting) => (setting === true ? {} : setting);
 
-/** Files that are added or changed. @param {Source} source */
-const changedPaths = ({ diff }) =>
+/** Files that are added or changed. @param {Pick<Source, 'diff'>} source */
+export const changedPaths = ({ diff }) =>
   git(['diff', ...diff, '--name-only', '--no-renames', '--diff-filter=ACMT', '-z'])
     .split('\0')
     .filter(Boolean);
 
 /** The lines the commit adds. Counts the lines of each part, so that no added line is taken for a header. */
-function addedLines(/** @type {string[]} */ args) {
+export function addedLines(/** @type {string[]} */ args) {
   const diff = git([
     '-c',
     'core.quotePath=false',
     'diff',
-    ...args,
     '--unified=0',
     '--no-color',
     '--no-ext-diff',
@@ -41,6 +40,7 @@ function addedLines(/** @type {string[]} */ args) {
     '--diff-filter=ACMT',
     '--src-prefix=a/',
     '--dst-prefix=b/',
+    ...args,
   ]);
   /** @type {AddedLine[]} */
   const added = [];
@@ -163,7 +163,7 @@ const SECRETS = {
 };
 
 /** Written on a line whose secret is none. */
-const ALLOW = 'solo-allow';
+export const ALLOW = 'solo-allow';
 
 /** @param {true | import('../types/index.js').SecretsConfig} setting @param {Source} source @returns {Found[]} */
 function secrets(setting, source) {

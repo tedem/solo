@@ -2,7 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { guideOf, writeAgents } from './agents.js';
 import { quickChecks } from './checks.js';
@@ -35,6 +35,7 @@ import { namedRange, readPullRequest, readRange, squashed } from './range.js';
 import { checkTags, release as showRelease } from './release.js';
 import { readReport } from './reports.js';
 import { runStaged } from './staged.js';
+import { allTexts, changedTexts, checkTexts, fixTexts, readTexts, textPaths } from './text.js';
 
 /** What `init` fits to a project and puts there, for the people there to change. Solo's own settings are another file. */
 const STARTER_CONFIG = new URL('../templates/solo.config.js', import.meta.url);
@@ -278,6 +279,11 @@ export async function preCommit() {
     return 1;
   }
 
+  // After the commands, which may have corrected a text.
+  if (!(await showTexts(config, changedTexts(config)))) {
+    return 1;
+  }
+
   if (commitMessage === false) {
     if (isHeaded()) {
       print('');
@@ -287,6 +293,73 @@ export async function preCommit() {
   }
 
   return 0;
+}
+
+/**
+ * Checks texts, and says what is wrong in them.
+ *
+ * @param {import('../types/index.js').SoloConfig} config @param {import('./text.js').Text[]} files @param {number} [room]
+ * @returns {Promise<boolean>} Whether it may go on.
+ */
+async function showTexts(config, files, room) {
+  if (files.length === 0) {
+    return true;
+  }
+
+  const found = await checkTexts(config, files);
+  const stops = found.some((one) => one.stops);
+
+  if (found.length === 0) {
+    print(row('good', TEXTS, count(files.length, 'file'), room));
+    return true;
+  }
+
+  print(row(stops ? 'bad' : 'warn', TEXTS, count(found.length, stops ? 'problem' : 'warning'), room));
+  print(
+    `\n${found.map(({ text, hint, name, stops }) => problem(text, hint, `text: ${name}`, stops ? 'bad' : 'warn')).join('\n')}\n`,
+  );
+
+  return !stops;
+}
+
+/** The line for what is written in Markdown and text files. */
+const TEXTS = 'Texts';
+
+/** Checks the texts of the project, or those named, as a whole. @param {string[]} args */
+export async function text(args) {
+  const config = await readConfig();
+
+  if (config.text === false) {
+    print(`${row('warn', TEXTS, `off in ${foundConfig()}`)}\n`);
+    return 0;
+  }
+
+  // Asked for, so a config for textlint counts without a setting.
+  const asked = { ...config, text: config.text ?? true };
+  const unknown = args.find((arg) => arg.startsWith('-') && arg !== '--fix');
+
+  if (unknown) {
+    throw new Error(`solo text takes --fix and names of files, not ${unknown}`);
+  }
+
+  const named = args.filter((arg) => arg !== '--fix').map((path) => relative(process.cwd(), path).split(sep).join('/'));
+  const paths = named.length > 0 ? textPaths(asked, named) : allTexts(asked);
+
+  if (args.includes('--fix')) {
+    const changed = await fixTexts(asked, paths);
+
+    if (changed.length > 0) {
+      print(row('good', 'Corrected', changed.join(', ')));
+    }
+  }
+
+  const passed = await showTexts(asked, readTexts(paths));
+
+  if (paths.length === 0) {
+    print(row('good', TEXTS, 'no files to check'));
+  }
+
+  return passed ? 0 : 1;
 }
 
 /** A file that tells `commit-msg` that `pre-commit` printed Solo's name for this commit. */
@@ -464,6 +537,13 @@ export async function check(args) {
     print(`\n${found.map(({ text, hint, name }) => problem(text, hint, name)).join('\n')}\n`);
   } else if (ran > 0) {
     print(row('good', 'Quick checks', `${ran} passed`, room));
+  }
+
+  // As they are at the end, for a later commit may have corrected an earlier one.
+  const diff = from ? [`${from}...${to}`] : [git(['hash-object', '-t', 'tree', '--stdin'], '').trim(), to];
+
+  if (commits.length > 0 && !(await showTexts(config, changedTexts(config, diff, `${to}:`), room))) {
+    failed = true;
   }
 
   if (config.history && !(await showHistory(config, all, [], room, false))) {

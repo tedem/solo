@@ -24,6 +24,7 @@ const KEYS = [
   'fileSize',
   'lockfile',
   'author',
+  'text',
   'branch',
   'staged',
   'prePush',

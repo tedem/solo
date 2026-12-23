@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import picomatch from 'picomatch';
 import { git } from './git.js';
+import { foundTextlintrc } from './text.js';
 
 /** @typedef {{ scripts?: Record<string, unknown>, bin?: unknown }} Manifest */
 
@@ -243,6 +244,16 @@ export function fitted(template, cwd = process.cwd()) {
 
   if (prePush.length > 0) {
     text = swap(text, /  \/\/ prePush: .*\n/, `  // prePush: [${prePush.map(quoted).join(', ')}],\n`);
+  }
+
+  const textlintrc = foundTextlintrc(cwd);
+
+  if (textlintrc) {
+    text = swap(
+      text,
+      /  \/\/ text: .*\n/,
+      `  // text: true, // Markdown and text files follow the rules in ${textlintrc}\n`,
+    );
   }
 
   // The rules of radar know the folders of a Laravel app.

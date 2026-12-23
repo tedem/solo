@@ -10,7 +10,7 @@
 
 Git hooks, commit message checks and staged file checks in one package, with one config file.
 
-Solo runs your Git hooks itself and brings together [commitlint](https://commitlint.js.org/), [lint-staged](https://github.com/lint-staged/lint-staged) and [`@tedem/commitlint-plugin-radar`](https://github.com/tedem/commitlint-plugin-radar). A project installs Solo alone and sets all of them in `solo.config.js`.
+Solo runs your Git hooks itself and brings together [commitlint](https://commitlint.js.org/), [lint-staged](https://github.com/lint-staged/lint-staged), [textlint](https://textlint.org), and [`@tedem/commitlint-plugin-radar`](https://github.com/tedem/commitlint-plugin-radar). A project installs Solo alone and sets all of them in `solo.config.js`.
 
 ## Install
 
@@ -59,7 +59,7 @@ export default defineConfig({
 });
 ```
 
-Each part is an option of its own. A check that is not in the file does not run, except for the commit message:
+Each part is an option of its own. A check that isn't in the file doesn't run, except for the commit message and plain mistakes in texts:
 
 | Key                 | What it does                                                                                                                                                                                 | Unless set   |
 | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
@@ -73,6 +73,7 @@ Each part is an option of its own. A check that is not in the file does not run,
 | `fileSize`          | Stops a commit with a file over this size                                                                                                                                                    | Off          |
 | `lockfile`          | Stops a commit that changes the dependencies in `package.json` or `composer.json` without the lock file                                                                                      | Off          |
 | `author`            | Stops a commit with an author's address made up from the name of the computer, or not among yours                                                                                            | Off          |
+| `text`              | Checks what a commit adds to Markdown and text files: [plain mistakes](#check-your-texts), such as "the the", and a writing style if you choose it. `false` turns it off                     | On, `basic`  |
 | `branch`            | Stops a commit on a branch with another name than `main`, `master`, or one such as `feat/dark-theme` or `release/1.4.0`                                                                      | Off          |
 | `staged`            | Runs commands for the staged files before each commit, as [lint-staged takes them](https://github.com/lint-staged/lint-staged#configuration)                                                 | Off          |
 | `prePush`           | Runs one command, or several in order, before each push, and stops at the first that fails                                                                                                   | Off          |
@@ -186,6 +187,60 @@ Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, suc
 | Python                              | `breakpoint` (and `pdb.set_trace`)                                                                                                                        |
 | Ruby                                | `binding.pry` (and `binding.irb`, `byebug`)                                                                                                               |
 
+### Check your texts
+
+Solo looks at the Markdown and text files of a commit with [textlint](https://textlint.org), which comes with it. Only the lines the commit adds count, as they are staged. Without a setting, it finds what is always a mistake:
+
+| Check           | Finds                                                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `repeatedWords` | "the the", "a a", "an an", "and and", "our our", "your your", and "their their", in English texts. "Had had" is left alone |
+| `invisible`     | Invisible characters, such as a zero-width space. Those that emoji and other scripts need are left alone                   |
+| `control`       | Control characters, such as those a terminal leaves in a copied text                                                       |
+| `broken`        | The sign that stands where a letter was lost                                                                               |
+
+To hold your texts to one writing style too, choose `strict`:
+
+```js
+text: { style: 'strict' },
+```
+
+It is radar's [`writing-style`](https://github.com/tedem/commitlint-plugin-radar#writing-style) for documents: American English, times, dates, ordinals, contractions, dashes, and the like, under the same names. Three things differ. Months stay whole: "December 23, 2026". Italics and bold are fine. And `americanEnglish`, `serialComma`, and `numbersInWords` are part of it; the last two only warn, since they guess from the words. Most of it needs a radar newer than 0.1.1.
+
+All of it can be changed:
+
+```js
+text: {
+  style: 'strict',
+  checks: {
+    contractions: false,
+    ellipses: 'warn',
+    ok: { ignore: ['Okay Studio'] },
+    company: { pattern: /\bacme\b/, message: 'the company is "ACME",', replace: 'ACME' },
+  },
+  files: ['*.md', '*.mdx'],
+  ignore: ['CHANGELOG.md'],
+  english: ['docs/en/**'],
+},
+```
+
+- `checks`: `false` turns one off, `'warn'` only says it, and `true` adds one to `basic`. A check with a `pattern` is your own.
+- `files` and `ignore`: which files are checked. Unless set, `*.md`, `*.markdown`, and `*.txt`.
+- `english`: which of them are in American English. Unless set, Solo tells it by the name of a file, such as `README.tr.md` or `docs/tr/`, and by its words. In other languages it checks only characters.
+
+Code, links, quotations, and words in italics are left alone. So is a line with `solo-allow` in it, such as in a comment: `<!-- solo-allow -->`. For a longer passage, use the comments of textlint, each with an empty line around it:
+
+```md
+<!-- textlint-disable -->
+
+This passage shows what not to write, e.g. this.
+
+<!-- textlint-enable -->
+```
+
+To check all texts, not only what a commit adds, run `npx solo text`. With `--fix`, it corrects what it can. To have that done before each commit, add it to `staged`: `'*.md': 'solo text --fix'`.
+
+**A project with its own `.textlintrc`** has made its choice, so Solo adds nothing to it. With `text: true`, Solo runs the rules named there, and only those; you install them yourself, and Solo tells you the command when one is missing. With a `style` or `checks`, Solo's own checks run beside them. `textlintrc` names another file, and `textlintrc: false` leaves it out.
+
 ### Name branches
 
 With `branch: true`, a branch is `main`, `master`, or one of these:
@@ -256,7 +311,7 @@ Leave it off when a command depends on something else, such as a database, a ser
 
 ## Check in a CI
 
-Hooks can be skipped. `solo check` runs the same checks for commits already made: each message, what each commit adds, the name of the branch, and the commands of `prePush`. It finds the commits of a pull request or a push by itself in GitHub Actions and GitLab CI; elsewhere it takes those the remote does not have.
+Hooks can be skipped. `solo check` runs the same checks for commits already made: each message, what each commit adds, the texts, the name of the branch, and the commands of `prePush`. It finds the commits of a pull request or a push by itself in GitHub Actions and GitLab CI; elsewhere it takes those the remote doesn't have.
 
 ```yaml
 # .github/workflows/solo.yml

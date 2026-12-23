@@ -114,6 +114,42 @@ export interface FileSizeConfig extends IgnoreConfig {
   max?: string | number;
 }
 
+/** One of Solo's checks, or one of your own with a `pattern`. */
+export interface TextCheckConfig {
+  /** `stop` unless set. */
+  level?: Level;
+  /** What to leave alone, such as a product named `Okay`. */
+  ignore?: (string | RegExp)[];
+  /** What to look for, in a check of your own. */
+  pattern?: RegExp;
+  /** What to say of it. */
+  message?: string;
+  /** What to write in its place, as `String.replace` takes it. `solo text --fix` writes it. */
+  replace?: string;
+}
+
+export interface TextConfig extends IgnoreConfig {
+  /**
+   * The set of checks: `basic` for what is always a mistake, or `strict` for the house style too, which is
+   * radar's `writing-style` for documents. `basic` unless set.
+   */
+  style?: 'basic' | 'strict';
+  /**
+   * Turns a check off (`false`), makes it a warning (`'warn'`), or adds it to the set (`true`), by name. An object gives
+   * its settings, or a check of your own.
+   */
+  checks?: Record<string, true | Level | TextCheckConfig>;
+  /** Globs of the files to check, in place of `*.md`, `*.markdown`, and `*.txt`. */
+  files?: string[];
+  /**
+   * Globs of the texts in American English. Unless set, Solo tells it by the name and the words of a file. `true` for
+   * all, or `false` for none: Only the checks for any language are left.
+   */
+  english?: boolean | string[];
+  /** The config for textlint to follow, or `false` for none. Unless set, the `.textlintrc` of the project, if there is one. */
+  textlintrc?: string | false;
+}
+
 export interface BranchConfig {
   /** Names a branch may have, as globs or regular expressions, in place of Solo's own. */
   allow?: (string | RegExp)[];
@@ -253,6 +289,11 @@ export interface SoloConfig {
   lockfile?: boolean | IgnoreConfig;
   /** Stops a commit on a branch with another name than `main`, `feat/dark-theme`, or `release/1.4.0`; off unless set. */
   branch?: boolean | BranchConfig;
+  /**
+   * Checks what a commit adds to Markdown and text files, with textlint. On unless set, for what is always a mistake; a
+   * project with a `.textlintrc` turns it on with `true`. `false` turns it off.
+   */
+  text?: boolean | TextConfig;
   /** Commands for the staged files, as lint-staged takes them; off unless set. */
   staged?: false | StagedConfig;
   /** Commands that must pass before a push, in order; off unless set. */

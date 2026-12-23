@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { agents, check, commit, commitMsg, init, install, preCommit, prePush, release } from '../src/commands.js';
+import { agents, check, commit, commitMsg, init, install, preCommit, prePush, release, text } from '../src/commands.js';
 import { heading, problem, VERSION } from '../src/output.js';
 
 const USAGE = `solo <command>
@@ -11,6 +11,8 @@ const USAGE = `solo <command>
                 (--next, --message or --notes for one of them alone)
   check         run the checks for commits already made, as in a CI
                 (--from <commit>, --to <commit>)
+  text          check the Markdown and text files of the project, or those named
+                (--fix to correct what can be corrected)
   agents        tell AI agents how commit messages are written here, in AGENTS.md
   commit-msg    check a commit message: a file, standard input, or commitlint's options
   pre-commit    run the quick checks and the commands for the staged files
@@ -24,6 +26,7 @@ const COMMANDS = {
   commit,
   release,
   check,
+  text,
   agents,
   'commit-msg': commitMsg,
   'pre-commit': preCommit,

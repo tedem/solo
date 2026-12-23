@@ -15,7 +15,18 @@ export function git(args, input) {
   return stdout;
 }
 
-/** The same, or an empty string when it fails: for questions whose answer may be "there is none". @param {string[]} args */
+/** The same, as it is: for the content of a file. @param {string[]} args */
+export function gitBytes(args) {
+  const { error, status, stdout } = spawnSync('git', args, { maxBuffer: 2 ** 30 });
+
+  if (error || status !== 0) {
+    throw new Error(`git ${args[0]} failed`);
+  }
+
+  return stdout;
+}
+
+/** The same as `git`, or an empty string when it fails: for questions whose answer may be "there is none". @param {string[]} args */
 export function askGit(...args) {
   try {
     return git(args).trim();
