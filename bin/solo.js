@@ -8,7 +8,7 @@ const USAGE = `solo <command>
   install       point Git at the hooks and write what AI agents read; the prepare script runs this
   commit        write a commit message step by step, then commit
   release       show the next version, its tag message and notes
-                (--next, --message or --notes for one of them alone)
+                (--next, --message, or --notes for one of them alone)
   check         run the checks for commits already made, as in a CI
                 (--from <commit>, --to <commit>)
   text          check the Markdown and text files of the project, or those named

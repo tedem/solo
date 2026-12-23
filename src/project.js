@@ -268,7 +268,7 @@ export function fitted(template, cwd = process.cwd()) {
   const app = appOf(files, hasCommands(json(cwd, 'package.json')) || hasCommands(json(cwd, 'composer.json')));
 
   if (app.length === 0) {
-    const lines = `      // Whether the type fits the changed files. Off, since there was no code yet: name where yours is to turn it on.
+    const lines = `      // Whether the type fits the changed files. Off, since there was no code yet: Name where yours is to turn it on.
       'type-fits-files': [0],
       // 'type-fits-files': [2, 'always', { app: ['src/**'] }],
 `;
@@ -290,7 +290,7 @@ ${add && `          add: {\n${add}          },\n`}        },
       ],
 `;
   const names = app.map((glob) => glob.replace(/\*\*$/, ''));
-  note = `code in ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`;
+  note = `code in ${names.slice(0, 3).join(', ')}${names.length > 3 ? `, and ${names.length - 3} more` : ''}`;
 
   return { text: swap(text, TYPES, lines), note };
 }

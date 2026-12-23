@@ -47,7 +47,7 @@ export const BASIC = {
     // eslint-disable-next-line no-control-regex -- They are what it looks for.
     pattern: /[\u0001-\u0008\u000B\u000E-\u001F\u007F-\u0084\u0086-\u009F]/g,
     say: (found) => `there is a control character, ${code(found)},`,
-    hint: 'Delete it: it cannot be seen, and comes from a terminal or a broken copy.',
+    hint: "Delete it: It can't be seen, and comes from a terminal or a broken copy.",
   },
   broken: {
     pattern: /[\uFFFD\uFFFE\uFFFF]+/g,

@@ -50,7 +50,7 @@ const HINTS = {
   'numbers-in-words': 'A guess from the words alone. Leave it when it is a name or a measurement.',
   'serial-comma': 'A guess from the words alone. Leave it when this is no list.',
   'code-in-backticks':
-    'In a terminal, put the message in single quotes: between double ones, the shell runs what is in backticks.',
+    'In a terminal, put the message in single quotes: Between double ones, the shell runs what is in backticks.',
 };
 
 /** @param {import('@commitlint/types').FormattableProblem} found @param {import('./output.js').Tone} tone */

@@ -48,7 +48,7 @@ export function readRange(args) {
 
   if (from && askGit('rev-parse', '--verify', '--quiet', `${from}^{commit}`) === '') {
     throw new Error(
-      `the commit ${from} is not here. In a CI, fetch the whole history, such as with "fetch-depth: 0" in actions/checkout`,
+      `the commit ${from} isn't here. In a CI, fetch the whole history, such as with "fetch-depth: 0" in actions/checkout`,
     );
   }
 

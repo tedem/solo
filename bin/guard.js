@@ -15,8 +15,8 @@ if (found || pushes(line)) {
   if (isGuarded(config) && (found || hasLimits(config))) {
     console.error(
       found
-        ? `Solo: the hooks are not skipped here, and this does so with ${found}. Run it without that, and correct what the hooks refuse. If they have to be skipped, ask the person to run the command.`
-        : 'Solo: An agent does not push here. Give the person the command, and say what the push contains.',
+        ? `Solo: The hooks aren't skipped here, and this does so with ${found}. Run it without that, and correct what the hooks refuse. If they have to be skipped, ask the person to run the command.`
+        : "Solo: An agent doesn't push here. Give the person the command, and say what the push contains.",
     );
     process.exitCode = 2;
   }

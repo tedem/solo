@@ -1,14 +1,14 @@
-// The settings of Solo for this project: change, remove or add what you like.
-// A check that is not here does not run. All of them: https://github.com/tedem/solo#configure
+// The settings of Solo for this project: Change, remove, or add what you like.
+// A check that isn't here doesn't run. All of them: https://github.com/tedem/solo#configure
 import { defineConfig } from '@tedem/solo';
 
 export default defineConfig({
   // ─── The commit message ──────────────────────────────────────────────────────────────────────
   commitMessage: {
-    // 'conventional', 'radar' or 'strict'. To go without the check: `commitMessage: false`.
+    // 'conventional', 'radar', or 'strict'. To go without the check: `commitMessage: false`.
     style: 'strict',
     rules: {
-      // Where your code is, when it is not a Laravel app: `feat` and `fix` need a change there.
+      // Where your code is, when it isn't a Laravel app: `feat` and `fix` need a change there.
       // 'type-fits-files': [2, 'always', { add: { app: ['src/**'] } }],
       // Names to spell as you do.
       // 'names-spelled-by-makers': [2, 'always', { add: ['YourApp'] }],
@@ -18,7 +18,7 @@ export default defineConfig({
   },
 
   // ─── Before each commit ──────────────────────────────────────────────────────────────────────
-  secrets: true, // no keys, tokens, passwords or .env files
+  secrets: true, // no keys, tokens, passwords, or .env files
   conflicts: true, // no conflict markers left behind
   fileSize: '5 MB', // no larger files
   lockfile: true, // the lock file goes with package.json or composer.json
@@ -39,9 +39,9 @@ export default defineConfig({
   // ─── Before each push ────────────────────────────────────────────────────────────────────────
   // Commands that must pass, in order.
   // prePush: ['npm test'],
-  // remember: true, // one that passed does not run again for the same commit
+  // remember: true, // one that passed doesn't run again for the same commit
   // protect: true, // no push straight to main
-  // history: true, // no merges, "wip", unsigned commits or refused messages
+  // history: true, // no merges, "wip", unsigned commits, or refused messages
   // tags: true, // version tags are signed, and their message is "Release 1.2.0"
   // output: 'all', // show what the commands print when they pass, too
 

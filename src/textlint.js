@@ -58,8 +58,8 @@ async function readOwn(rc) {
 
   throw new Error(
     missing.length > 0
-      ? `${rc} names rules that are not installed. Install them:\nnpm install --save-dev ${[...new Set(missing)].join(' ')}`
-      : `${rc} cannot be read: ${loaded.error.errors.map(({ message }) => message).join('\n')}`,
+      ? `${rc} names rules that aren't installed. Install them:\nnpm install --save-dev ${[...new Set(missing)].join(' ')}`
+      : `${rc} can't be read: ${loaded.error.errors.map(({ message }) => message).join('\n')}`,
   );
 }
 

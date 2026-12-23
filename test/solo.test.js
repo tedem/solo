@@ -100,7 +100,7 @@ test('a new worktree has the hooks too', () => {
 
   const stopped = commit('docs: add page');
   assert.equal(stopped.status, 1, stopped.output);
-  assert.match(stopped.output, /✕ Solo is not installed in this folder\n    Run "npm install", then try again\./);
+  assert.match(stopped.output, /✕ Solo isn't installed in this folder\n    Run "npm install", then try again\./);
 
   // As npm would install it there.
   mkdirSync(join(tree, 'node_modules/@tedem'), { recursive: true });
@@ -338,7 +338,7 @@ test('the hook runs the copy of the project, not another program of the same nam
   rmSync(other, { recursive: true, force: true });
   assert.match(mine.output, /● Solo[\s\S]*2 problems/);
   assert.notEqual(missing.status, 0);
-  assert.match(missing.output, /Solo is not installed in this folder/);
+  assert.match(missing.output, /Solo isn't installed in this folder/);
   assert.doesNotMatch(mine.output + missing.output, /another solo/);
 });
 
@@ -568,7 +568,7 @@ test('the hooks can be skipped, and a missing command is explained', () => {
   write('.solo/pre-commit', 'solo-nothing\n');
   const refused = git('commit', '--allow-empty', '-m', 'docs: add readme');
   assert.notEqual(refused.status, 0);
-  assert.match(refused.output, /a command in the hook pre-commit was not found/);
+  assert.match(refused.output, /a command in the hook pre-commit wasn't found/);
 });
 
 test('the suggested command works from a folder inside the repository', () => {
@@ -778,7 +778,7 @@ test('dependencies go with their lock file', () => {
   git('add', '-A');
   assert.match(
     solo('pre-commit').output,
-    /packages\/a\/package\.json changes dependencies, but package-lock\.json is\s+not/,
+    /packages\/a\/package\.json changes dependencies, but package-lock\.json\s+isn't in/,
   );
   write('package-lock.json', '{ "b": 1 }\n');
   git('add', '-A');
@@ -1033,9 +1033,9 @@ test('a version tag says what is in it before it is pushed', () => {
   assert.match(push().output, /✓ Tags  v0\.1\.0\n\n  All passed/);
 
   config('{ tags: true }');
-  assert.match(push().output, /the tag v0\.1\.0 is not signed/);
+  assert.match(push().output, /the tag v0\.1\.0 isn't signed/);
   config('{ tags: { signed: false, message: /^Version / } }');
-  assert.match(push().output, /does not fit/);
+  assert.match(push().output, /doesn't fit/);
 });
 
 test('a tag has the name of a release, stays, and is on the release commit, when asked for', () => {
@@ -1070,7 +1070,7 @@ test('a tag has the name of a release, stays, and is on the release commit, when
   config('{ tags: { signed: false, name: /^ui-v/ } }');
   tag('ui-v1.4.0');
   assert.equal(push('ui-v1.4.0').status, 0);
-  assert.match(push('v1.4.0').output, /does not fit/);
+  assert.match(push('v1.4.0').output, /doesn't fit/);
 });
 
 test('a signature Git cannot verify stops the push, when asked for', () => {
@@ -1093,8 +1093,8 @@ test('a signature Git cannot verify stops the push, when asked for', () => {
   assert.equal(push(tag).status, 0);
 
   config(`{ commitMessage: false, tags: { verify: true }, history: { unverified: 'stop' } }`);
-  assert.match(push(head).output, /cannot verify the signature of [0-9a-f]{7}/);
-  assert.match(push(tag).output, /cannot verify the signature of v0\.1\.0/);
+  assert.match(push(head).output, /can't verify the signature of [0-9a-f]{7}/);
+  assert.match(push(tag).output, /can't verify the signature of v0\.1\.0/);
 
   write('node_modules/signers', `test@example.com ${readFileSync(`${key}.pub`, 'utf8')}`);
   git('config', 'gpg.ssh.allowedSignersFile', join(dir, 'node_modules/signers'));
@@ -1542,7 +1542,7 @@ test('the guard stops Claude Code from skipping the hooks', () => {
   ]) {
     const { status, output } = ask(command);
     assert.equal(status, 2, command);
-    assert.match(output, /the hooks are not skipped here/);
+    assert.match(output, /The hooks aren't skipped here/);
   }
 
   for (const command of [
@@ -1593,10 +1593,10 @@ test('agents leave pushing to a person, when asked for', () => {
   ]) {
     const { status, output } = ask(command);
     assert.equal(status, 2, command);
-    assert.match(output, /does not push here/);
+    assert.match(output, /doesn't push here/);
   }
 
-  assert.match(ask('git push --no-verify').output, /the hooks are not skipped here/);
+  assert.match(ask('git push --no-verify').output, /The hooks aren't skipped here/);
 
   for (const command of ['git commit -m "docs: explain git push"', 'git stash push', 'git log push', 'echo git push']) {
     assert.equal(ask(command).status, 0, command);
@@ -1658,8 +1658,8 @@ test('a push leaves a clean history', () => {
   commit('Added the thing.');
   const { status, output } = git('push');
   assert.notEqual(status, 0);
-  assert.match(output, /is not finished: "fixup! feat: add page"/);
-  assert.match(output, /is not finished: "wip"/);
+  assert.match(output, /isn't finished: "fixup! feat: add page"/);
+  assert.match(output, /isn't finished: "wip"/);
   assert.match(output, /in [0-9a-f]{7}: Added the thing\./);
 
   git('reset', '-q', '--hard', 'HEAD~3');
@@ -1670,7 +1670,7 @@ test('a push leaves a clean history', () => {
   assert.equal(warned.status, 0, 'an open branch is only said');
   assert.match(
     warned.output,
-    /! Git history  1 commit, 1 warning\n\n    ! the branch feat\/two has 1 commit that main does not history\n\n/,
+    /! Git history  1 commit, 1 warning\n\n    ! the branch feat\/two has 1 commit that main doesn't history\n\n/,
   );
 
   git('branch', 'backup/old', 'feat/two');
@@ -1776,7 +1776,7 @@ test('a tag has the version of the project, and a push the signatures', () => {
   assert.equal(push('refs/tags/v0.2.0').status, 0);
 
   config('{ commitMessage: false, history: true }');
-  assert.match(push('refs/heads/main').output, /[0-9a-f]{7} is not signed[\s\S]*-S" --root/);
+  assert.match(push('refs/heads/main').output, /[0-9a-f]{7} isn't signed[\s\S]*-S" --root/);
 });
 
 /** Whether the installed radar has the kinds of its writing style, which the house style of texts is made of. */
@@ -1936,7 +1936,7 @@ test('texts: a project with its own config for textlint has its choice', () => {
   assert.equal(missing.status, 1);
   assert.match(
     missing.output,
-    /names rules that are not installed\. Install them:\n +npm install --save-dev textlint-rule-no-foo\n/,
+    /names rules that aren't installed\. Install them:\n +npm install --save-dev textlint-rule-no-foo\n/,
   );
 
   mkdirSync(join(dir, 'node_modules/textlint-rule-no-foo'));

@@ -9,7 +9,7 @@ import { ask, choice, print, problem, row } from './output.js';
 /** What to write for each type, the most common ones first. */
 export const TYPES = {
   feat: 'something new, or different on purpose',
-  fix: 'something was wrong, and is not now',
+  fix: "something was wrong, and isn't now",
   perf: 'the same, only faster or lighter',
   refactor: 'the same, in different code',
   docs: 'documentation or comments only',
@@ -155,7 +155,7 @@ export async function commitStepByStep(config, check, args) {
         subject = await type('Subject', subject);
       } while (subject === '');
 
-      body = asksBody ? await type('Why, if the change does not say (may be empty)', body) : '';
+      body = asksBody ? await type("Why, if the change doesn't say (may be empty)", body) : '';
       breaks = asksBreaking ? await type('What breaks, and what to do (may be empty)', breaks) : '';
       // The strict style refuses a revert that does not name its commit.
       takesBack = kind === 'revert' && strict ? await type('Hash of the commit it takes back', takesBack) : '';

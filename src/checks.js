@@ -323,7 +323,7 @@ function lockfile(setting, source) {
 
       if (lock !== '' && !changed.includes(lock)) {
         found.push({
-          text: `${path} changes dependencies, but ${lock} is not in the commit`,
+          text: `${path} changes dependencies, but ${lock} isn't in the commit`,
           hint: 'Install again if the file is out of date, then add it.',
         });
       }
@@ -489,7 +489,7 @@ function whitespace(setting, source) {
   const { ignore, trailing = true, finalNewline = true, eol = 'lf' } = settings(setting);
 
   if (eol !== false && eol !== 'lf' && eol !== 'crlf') {
-    throw new Error(`whitespace.eol is ${String(eol)}, not 'lf', 'crlf' or false`);
+    throw new Error(`whitespace.eol is ${String(eol)}, not 'lf', 'crlf', or false`);
   }
 
   const ignored = matcher(ignore);
@@ -579,7 +579,12 @@ function todos(setting, source) {
     const word = match?.[1] ?? match?.[0];
 
     return word && text.search(issue) === -1 && !text.includes(ALLOW) && !ignored(path)
-      ? [{ text: `${word} without an issue in ${path}:${line}`, hint: 'Do it now, or name the issue: "TODO: #12 …".' }]
+      ? [
+          {
+            text: `${word} without an issue in ${path}:${line}`,
+            hint: 'Do it now, or name the issue: "TODO: #12 ...".',
+          },
+        ]
       : [];
   });
 }

@@ -174,7 +174,7 @@ function nameProblem(name, wanted, prefix) {
   }
 
   if (wanted instanceof RegExp) {
-    return name.search(wanted) === -1 ? `the name of the tag ${name} does not fit ${wanted}` : '';
+    return name.search(wanted) === -1 ? `the name of the tag ${name} doesn't fit ${wanted}` : '';
   }
 
   return name.startsWith(prefix) && VERSION.test(name.slice(prefix.length))
@@ -257,13 +257,13 @@ export function checkTags({ tags: setting, release: releasing = {} }, pushed) {
       if (!right) {
         problems.push(
           wanted instanceof RegExp
-            ? `the message of ${name}, "${message}", does not fit ${wanted}`
+            ? `the message of ${name}, "${message}", doesn't fit ${wanted}`
             : `the message of ${name} is "${message}", but it must be "${fits}"`,
         );
       }
 
       if (signed && !isSigned) {
-        problems.push(`the tag ${name} is not signed`);
+        problems.push(`the tag ${name} isn't signed`);
       }
     }
 
@@ -295,7 +295,7 @@ export function checkTags({ tags: setting, release: releasing = {} }, pushed) {
       ...(verify && isSigned && !isVerified(id)
         ? [
             {
-              text: `Git cannot verify the signature of ${name}`,
+              text: `Git can't verify the signature of ${name}`,
               hint: `See why. For an SSH key, Git needs gpg.ssh.allowedSignersFile:\ngit verify-tag ${name}`,
             },
           ]
@@ -346,7 +346,7 @@ export function release(config, [only, ...rest]) {
   const verbs = own ? { ...VERBS, ...(own === true ? {} : own) } : {};
 
   if (rest.length > 0 || (only !== undefined && !['--next', '--message', '--notes'].includes(only))) {
-    throw new Error('solo release takes one of --next, --message and --notes, or nothing');
+    throw new Error('solo release takes one of --next, --message, and --notes, or nothing');
   }
 
   if (askGit('rev-parse', '--verify', '--quiet', 'HEAD') === '') {

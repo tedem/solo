@@ -53,7 +53,7 @@ if [ -f "$hook" ]; then
 elif ${missing}; then
   # A branch from before Solo has nothing to check.
   grep -Eq '"@tedem/solo"|solo install' package.json 2>/dev/null || exit 0
-  printf '\\n  ✕ Solo is not installed in this folder\\n    Run "npm install", then try again.\\n\\n' >&2
+  printf '\\n  ✕ Solo isn'\\''t installed in this folder\\n    Run "npm install", then try again.\\n\\n' >&2
   exit 1
 else
   ${solo} ${name} "$@"
@@ -63,7 +63,7 @@ fi
 }code=$?
 
 if [ $code = 127 ]; then
-  echo "solo: a command in the hook ${name} was not found. Run \\"npm install\\", or add its folder to PATH in $init." >&2
+  echo "solo: a command in the hook ${name} wasn't found. Run \\"npm install\\", or add its folder to PATH in $init." >&2
 fi
 
 exit $code
@@ -101,14 +101,14 @@ export function installHooks() {
   }
 
   if (!existsSync('.git')) {
-    return 'this is not the top of a Git repository';
+    return "this isn't the top of a Git repository";
   }
 
   const dir = runnersDir();
   const { error, status, stderr } = spawnSync('git', ['config', 'core.hooksPath', dir], { encoding: 'utf8' });
 
   if (error || status !== 0) {
-    return error ? 'Git was not found' : stderr.trim();
+    return error ? "Git wasn't found" : stderr.trim();
   }
 
   rmSync(dir, { recursive: true, force: true });

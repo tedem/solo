@@ -68,7 +68,7 @@ export function checkCommits({ merges, unfinished, unsigned, unverified, pattern
       ? []
       : [
           {
-            text: `${bare.length === 1 ? `${bare[0].slice(0, 7)} is` : `${bare.length} commits are`} not signed`,
+            text: `${bare.length === 1 ? `${bare[0].slice(0, 7)} isn't` : `${bare.length} commits aren't`} signed`,
             hint: `Sign ${bare.length === 1 ? 'it' : 'them'}:\ngit rebase --exec "git commit --amend --no-edit -S" ${askGit('rev-parse', '--verify', '--quiet', `${bare[0]}^`) ? `${bare[0].slice(0, 7)}~1` : '--root'}`,
             stops: unsigned === 'stop',
           },
@@ -86,7 +86,7 @@ export function checkCommits({ merges, unfinished, unsigned, unverified, pattern
   if (doubtful.length > 0) {
     const one = doubtful.length === 1;
     notSigned.push({
-      text: `Git cannot verify the signature of ${one ? doubtful[0].slice(0, 7) : `${doubtful.length} commits`}`,
+      text: `Git can't verify the signature of ${one ? doubtful[0].slice(0, 7) : `${doubtful.length} commits`}`,
       hint: `See why. For an SSH key, Git needs gpg.ssh.allowedSignersFile:\ngit verify-commit ${doubtful[0].slice(0, 7)}`,
       stops: unverified === 'stop',
     });
@@ -113,7 +113,7 @@ export function checkCommits({ merges, unfinished, unsigned, unverified, pattern
       return unfinished && subject.search(pattern) !== -1
         ? [
             {
-              text: `${id} is not finished: "${subject}"`,
+              text: `${id} isn't finished: "${subject}"`,
               hint: `Join it with the commit it belongs to, or give it a message:\ngit rebase -i ${askGit('rev-parse', '--verify', '--quiet', `${id}^`) ? `${id}~1` : '--root'}`,
               stops: unfinished === 'stop',
             },
@@ -142,7 +142,7 @@ export function openBranches({ branches, main, ignore }, pushed) {
         .filter((other) => other !== '' && other !== name && !ignored(other));
 
       return open.map((other) => ({
-        text: `the branch ${other} has ${count(Number(askGit('rev-list', '--count', `${id}..refs/heads/${other}`)), 'commit')} that ${name} does not`,
+        text: `the branch ${other} has ${count(Number(askGit('rev-list', '--count', `${id}..refs/heads/${other}`)), 'commit')} that ${name} doesn't`,
         hint: '',
         stops: branches === 'stop',
       }));

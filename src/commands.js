@@ -78,7 +78,7 @@ async function installAgents() {
 export async function init() {
   if (!existsSync('package.json') || !existsSync('.git')) {
     print(
-      `${problem('this is not the top of a Git repository with a package.json', 'Go to that folder, or run "git init" and "npm init" first.')}\n`,
+      `${problem("this isn't the top of a Git repository with a package.json", 'Go to that folder, or run "git init" and "npm init" first.')}\n`,
     );
     return 1;
   }
@@ -270,7 +270,7 @@ export async function preCommit() {
   if (halfStaged.length > 0) {
     print(row('bad', 'Staged files', halfStaged.join(', ')));
     print(
-      `\n${problem('the first commit takes whole files only', 'A command that fails could lose what is not staged. Add the rest with "git add", or unstage the file.')}\n`,
+      `\n${problem('the first commit takes whole files only', 'A command that fails could lose what isn\'t staged. Add the rest with "git add", or unstage the file.')}\n`,
     );
     return 1;
   }
@@ -443,7 +443,7 @@ export async function prePush() {
   );
 
   if (code === 0 && commands.length + tags.length + fresh.length + open.length > 0) {
-    print(`${gap}  ${good('All passed.')} Pushing…\n`);
+    print(`${gap}  ${good('All passed.')} Pushing...\n`);
   }
 
   return code;
