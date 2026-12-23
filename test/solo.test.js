@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { messageFrom } from '../src/commit.js';
 
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(PACKAGE, 'bin/solo.js');
@@ -853,6 +854,17 @@ test('commit asks only where it can be answered', () => {
   const { status, output } = solo('commit');
   assert.equal(status, 1);
   assert.match(output, /needs a terminal/);
+});
+
+test('commit puts the answers together to a message that passes', () => {
+  begin();
+  const none = { scope: '', body: '', breaks: '', takesBack: '' };
+  assert.equal(messageFrom({ ...none, kind: 'feat', subject: 'add page' }), 'feat: add page');
+
+  const taken = messageFrom({ ...none, kind: 'revert', subject: 'add page', breaks: 'Use `b`.', takesBack: '76a0823' });
+  assert.match(taken, /\n\nBREAKING CHANGE: Use `b`\.\nRefs: 76a0823$/);
+  const { status, output } = run(process.execPath, [BIN, 'commit-msg'], taken);
+  assert.equal(status, 0, output);
 });
 
 test('a version tag says what is in it before it is pushed', () => {

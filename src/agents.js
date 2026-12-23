@@ -2,7 +2,7 @@
 // which most agents read; the files of the others point to it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { foundConfig } from './config.js';
+import { foundConfig, isStrict } from './config.js';
 import { askGit } from './git.js';
 import { GUARD_FILE, isGuarded, writeGuard } from './guard.js';
 
@@ -54,12 +54,7 @@ function instructions(config) {
   ];
 
   // The rule `no-agent-credit` of the strict style refuses them.
-  const { commitMessage = true } = config;
-
-  if (
-    commitMessage === true ||
-    (commitMessage && (commitMessage.style ?? (commitMessage.extends ? '' : 'strict')) === 'strict')
-  ) {
+  if (isStrict(config)) {
     steps.push('Leave out lines that credit an AI agent, such as `Co-Authored-By` or "Generated with".');
   }
 

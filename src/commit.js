@@ -1,11 +1,12 @@
 // `solo commit`: asks for the message step by step, then commits.
 import { spawnSync } from 'node:child_process';
 import { createInterface, emitKeypressEvents } from 'node:readline';
+import { isStrict } from './config.js';
 import { askGit } from './git.js';
 import { HEADED } from './message-report.js';
 import { ask, choice, print, problem, row } from './output.js';
 
-/** What to write for each type, in the order "Choosing the type" asks. */
+/** What to write for each type, the most common ones first. */
 export const TYPES = {
   feat: 'something new, or different on purpose',
   fix: 'something was wrong, and is not now',
@@ -100,11 +101,23 @@ function type(title, before = '') {
 const wrap = (text) => text.replace(/(?![^\n]{1,72}$)([^\n]{1,72})\s/g, '$1\n');
 
 /**
+ * The message, from the answers.
+ *
+ * @param {Record<'kind' | 'scope' | 'subject' | 'body' | 'breaks' | 'takesBack', string>} answers Empty where there is none.
+ */
+export function messageFrom({ kind, scope, subject, body, breaks, takesBack }) {
+  const head = `${kind}${scope && `(${scope})`}${breaks && '!'}: ${subject}`;
+  const footer = [breaks && wrap(`BREAKING CHANGE: ${breaks}`), takesBack && `Refs: ${takesBack}`];
+
+  return [head, wrap(body), footer.filter(Boolean).join('\n')].filter(Boolean).join('\n\n');
+}
+
+/**
  * @param {import('../types/index.js').SoloConfig} config
  * @param {(message: string) => number} check Says what is wrong with a message; 0 when nothing is.
  * @param {string[]} args For `git commit`.
  */
-export async function commitStepByStep({ commitMessage, commit = {} }, check, args) {
+export async function commitStepByStep(config, check, args) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new Error('solo commit asks questions, so it needs a terminal. Use "git commit -m" here');
   }
@@ -117,13 +130,14 @@ export async function commitStepByStep({ commitMessage, commit = {} }, check, ar
     return 1;
   }
 
+  const { commitMessage, commit = {} } = config;
   const { types = TYPES, body: asksBody = true, breaking: asksBreaking = true } = commit;
   const scoped =
     typeof commitMessage === 'object' && commitMessage.style !== undefined && commitMessage.style !== 'strict';
 
   try {
     const kind = await choose('Type', Object.entries(types));
-    let [scope, subject, body, breaks] = ['', '', '', ''];
+    let [scope, subject, body, breaks, takesBack] = ['', '', '', '', ''];
     let message;
 
     // Asked again, with the answers there to edit, until the message passes.
@@ -136,8 +150,10 @@ export async function commitStepByStep({ commitMessage, commit = {} }, check, ar
 
       body = asksBody ? await type('Why, if the change does not say (may be empty)', body) : '';
       breaks = asksBreaking ? await type('What breaks, and what to do (may be empty)', breaks) : '';
-      const head = `${kind}${scope && `(${scope})`}${breaks && '!'}: ${subject}`;
-      message = [head, wrap(body), breaks && wrap(`BREAKING CHANGE: ${breaks}`)].filter(Boolean).join('\n\n');
+      // The strict style refuses a revert that does not name its commit.
+      takesBack =
+        kind === 'revert' && isStrict(config) ? await type('Hash of the commit it takes back', takesBack) : '';
+      message = messageFrom({ kind, scope, subject, body, breaks, takesBack });
     } while (check(message) !== 0);
 
     print('');

@@ -38,6 +38,11 @@ const KEYS = [
   'agents',
 ];
 
+/** Whether the messages are held to the strict style, which is the one without a setting. @param {SoloConfig} config */
+export const isStrict = ({ commitMessage = true }) =>
+  commitMessage === true ||
+  (commitMessage !== false && (commitMessage.style ?? (commitMessage.extends ? '' : 'strict')) === 'strict');
+
 /** Which commands show what they print. */
 const OUTPUTS = ['failed', 'all'];
 
