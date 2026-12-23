@@ -1,6 +1,7 @@
 // `solo release`: the version, the tag message and the notes of the next release, from the
 // commits since the last one. It only reads: the release itself stays with whoever makes it.
 import { existsSync, readFileSync } from 'node:fs';
+import { isStrict } from './config.js';
 import { askGit, git } from './git.js';
 import { count, plain, print, row, suggest } from './output.js';
 
@@ -8,6 +9,22 @@ import { count, plain, print, row, suggest } from './output.js';
 
 /** @type {Record<string, string | false>} */
 const NOTES = { feat: 'Added', perf: 'Changed', revert: 'Changed', refactor: false, fix: 'Fixed' };
+
+/** The headings of Keep a Changelog, in its order. */
+const HEADINGS = ['Breaking changes', 'Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
+
+/** The heading a feature belongs under when its verb says that it is not new. @type {Record<string, string | false>} */
+const VERBS = {
+  ...Object.fromEntries(
+    'adjust change extend improve increase limit lower move raise reduce rename reorder replace shorten simplify switch update'
+      .split(' ')
+      .map((verb) => [verb, 'Changed']),
+  ),
+  deprecate: 'Deprecated',
+  delete: 'Removed',
+  drop: 'Removed',
+  remove: 'Removed',
+};
 
 /** The kinds of change that call for a release, and the types of commits in each. */
 const KINDS = { features: ['feat'], changes: ['perf', 'revert'], fixes: ['fix'] };
@@ -293,10 +310,40 @@ export function checkTags({ tags: setting, release: releasing = {} }, pushed) {
 }
 
 /**
+ * What to do for the release. The strict style has a commit of its own for the version.
+ *
+ * @param {string} next @param {string} tag @param {string} message @param {boolean} strict
+ */
+function steps(next, tag, message, strict) {
+  const tagIt = `git tag -s ${tag} -m "${message}"`;
+
+  if (!strict) {
+    return suggest('To tag it:', tagIt);
+  }
+
+  const files = versionsAt('HEAD').filter(([, version]) => version !== next);
+  const branch = askGit('symbolic-ref', '--quiet', '--short', 'HEAD') || 'main';
+
+  return [
+    ...(files.length > 0
+      ? [
+          suggest(
+            `Write ${next} in ${files.map(([file]) => file).join(' and ')}, add what changed, and commit it:`,
+            `git commit -S -m "chore: release ${next}"`,
+          ),
+        ]
+      : []),
+    suggest('Tag that commit, and push both together:', `${tagIt}\n      git push --atomic origin ${branch} ${tag}`),
+  ].join('\n');
+}
+
+/**
  * @param {import('../types/index.js').SoloConfig} config @param {string[]} args
  */
-export function release({ release: setting = {} }, [only, ...rest]) {
-  const { prefix = 'v', notes: titles = {} } = setting;
+export function release(config, [only, ...rest]) {
+  const { release: setting = {} } = config;
+  const { prefix = 'v', notes: titles = {}, verbs: own = false } = setting;
+  const verbs = own ? { ...VERBS, ...(own === true ? {} : own) } : {};
 
   if (rest.length > 0 || (only !== undefined && !['--next', '--message', '--notes'].includes(only))) {
     throw new Error('solo release takes one of --next, --message and --notes, or nothing');
@@ -346,19 +393,33 @@ export function release({ release: setting = {} }, [only, ...rest]) {
   /** @type {[string, string[]][]} */
   const parts = [['Breaking changes', breaking.map(({ subject, breaks }) => breaks || subject)]];
 
+  const put = (/** @type {string} */ title, /** @type {string[]} */ lines) => {
+    const same = parts.find(([name]) => name === title);
+
+    if (same) {
+      same[1].push(...lines);
+    } else {
+      parts.push([title, lines]);
+    }
+  };
+
   for (const [type, title] of Object.entries({ ...NOTES, ...titles })) {
     if (title) {
-      const lines = all
-        .filter((change) => change.type === type && change.breaks === null)
-        .map(({ subject }) => subject);
-      const same = parts.find(([name]) => name === title);
+      // Also without lines: a heading keeps its place for the types that share it.
+      put(title, []);
 
-      if (same) {
-        same[1].push(...lines);
-      } else {
-        parts.push([title, lines]);
+      for (const { subject } of all.filter((change) => change.type === type && change.breaks === null)) {
+        const verb = subject.split(' ', 1)[0].toLowerCase();
+        put((title === 'Added' && Object.hasOwn(verbs, verb) && verbs[verb]) || title, [subject]);
       }
     }
+  }
+
+  if (own) {
+    // Headings of the project's own come last, in their order.
+    const place = (/** @type {string} */ title) =>
+      HEADINGS.includes(title) ? HEADINGS.indexOf(title) : HEADINGS.length;
+    parts.sort(([one], [other]) => place(one) - place(other));
   }
 
   const sections = parts
@@ -382,7 +443,7 @@ export function release({ release: setting = {} }, [only, ...rest]) {
 
   print(row('good', tag, `${last ? `after ${last}` : 'the first release'}, ${count(all.length, 'commit')}`));
   print(`\n${plain(text)}\n`);
-  print(`${suggest('To tag it:', `git tag -s ${tag} -m "${message}"`)}\n`);
+  print(`${steps(next, tag, message, isStrict(config))}\n`);
 
   return 0;
 }

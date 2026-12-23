@@ -212,6 +212,12 @@ export interface ReleaseConfig {
   prefix?: string;
   /** The heading of each type of commit in the notes, or `false` to leave it out. */
   notes?: Record<string, string | false>;
+  /**
+   * Whether the verb of a change under "Added" may give it another heading: "remove" gives "Removed", "deprecate" gives
+   * "Deprecated", and "change" gives "Changed". The headings are then in the order of Keep a Changelog. An object adds
+   * verbs and their headings, or takes one out with `false`. Off unless set.
+   */
+  verbs?: boolean | Record<string, string | false>;
 }
 
 export interface SoloConfig {

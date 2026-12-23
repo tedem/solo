@@ -884,6 +884,32 @@ test('the next version follows the commits, before 1.0.0 too', () => {
   assert.equal(next('0.4.2', 'fix: change page', 'BREAKING CHANGE: use b'), '0.5.0');
 });
 
+test('the verb of a feature may give its heading, and the strict style shows each step', () => {
+  const commit = (/** @type {string} */ message) => git('commit', '-q', '--allow-empty', '-m', message);
+  write('package.json', '{ "type": "module", "version": "1.4.2" }\n');
+  git('add', 'package.json');
+  commit('feat: start');
+  git('tag', 'v1.4.2');
+  ['fix: keep theme', 'feat: remove page', 'feat: add header', 'feat: rename footer', 'docs: explain'].forEach(commit);
+  const notes = () => solo('release', '--notes').output;
+  assert.equal(notes(), '### Added\n\n- Remove page\n- Add header\n- Rename footer\n\n### Fixed\n\n- Keep theme\n');
+  config(`{ release: { verbs: { rename: false }, notes: { docs: 'Guides' } } }`);
+  assert.equal(
+    notes(),
+    '### Added\n\n- Add header\n- Rename footer\n\n### Removed\n\n- Remove page\n\n### Fixed\n\n- Keep theme\n\n### Guides\n\n- Explain\n',
+  );
+
+  const steps = solo('release').output;
+  assert.match(steps, /Write 1\.5\.0 in package\.json[\s\S]*git commit -S -m "chore: release 1\.5\.0"/);
+  assert.match(steps, /git tag -s v1\.5\.0 -m "Release 1\.5\.0"\n {6}git push --atomic origin main v1\.5\.0\n/);
+  write('package.json', '{ "type": "module", "version": "1.5.0" }\n');
+  git('add', 'package.json');
+  commit('chore: release 1.5.0');
+  assert.doesNotMatch(solo('release').output, /git commit/);
+  config(`{ commitMessage: { style: 'radar' } }`);
+  assert.match(solo('release').output, /To tag it:\n {6}git tag .*\n\n$/);
+});
+
 test('a pre-release leaves the version it is for as the next one', () => {
   const commit = (/** @type {string} */ message) => git('commit', '-q', '--allow-empty', '-m', message);
   const next = () => solo('release', '--next').output.trim();

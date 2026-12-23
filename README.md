@@ -349,6 +349,10 @@ They are counted from the last full version: After `1.5.0-beta.1`, the next one 
 
 The tag message is `Release 1.5.0`. The notes have a heading for each kind of change, "Breaking changes" first, then "Added", "Changed" and "Fixed", and end with the "Full Changelog" link on GitHub.
 
+A `feat` may also remove something. With `verbs: true`, its first word decides: "remove" goes under "Removed", "deprecate" under "Deprecated", and "change", "rename", and the like under "Changed", in the order of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). An object adds verbs of your own: `verbs: { retire: 'Removed' }`. "Security" is left to you, since a subject alone doesn't say it.
+
+With the `strict` style, `solo release` also shows the commands for the release commit, `chore: release 1.5.0`, and for the push of both.
+
 To write the message your own way, give `release.message` a function. It gets the `version`, the `kinds` of change (`features`, `changes`, `fixes`), the `types` of the commits, and whether the release is the `first` or `breaking`:
 
 ```js
