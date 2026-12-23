@@ -14,14 +14,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import radar, { defaults } from '@tedem/commitlint-plugin-radar';
 import { messageFrom } from '../src/commit.js';
 
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(PACKAGE, 'bin/solo.js');
-
-/** Whether the installed radar is newer than 0.1.1: Some of its rules are tested only then. */
-const KNOWS_LENGTH = 'header-length' in radar.rules;
 
 /** @type {string} */
 let dir;
@@ -281,13 +277,13 @@ test('the length of the header has a hint, and one the project sets counts', () 
   const check = (/** @type {string} */ message) => run(process.execPath, [BIN, 'commit-msg'], message);
   const long = `docs: explain ${'x'.repeat(40)}`;
   assert.match(check(long).output, /Say it shorter\. Details go in the body[\s\S]*$/);
-  assert.match(check(long).output, KNOWS_LENGTH ? /it has 54\s+header-length/i : /header-max-length/);
+  assert.match(check(long).output, /it has 54\s+header-length/i);
   config(`{ commitMessage: { rules: { 'header-max-length': [2, 'always', 60] } } }`);
   assert.equal(check(long).status, 0, 'as before, whichever rule the style has');
   assert.equal(check(`${long}${'x'.repeat(10)}`).status, 1);
 });
 
-test('the stricter rules are for the strict style alone', { skip: !KNOWS_LENGTH && 'needs the next radar' }, () => {
+test('the stricter rules are for the strict style alone', () => {
   begin();
   const check = (/** @type {string} */ message) => run(process.execPath, [BIN, 'commit-msg'], message);
   const messages = Object.entries({
@@ -1445,9 +1441,7 @@ test('check looks at the title of a pull request, as a squash merge takes it', (
   assert.equal(check(`${long}x`).status, 1);
   assert.equal(check(long.slice(0, 44)).status, 0);
 
-  if (KNOWS_LENGTH) {
-    assert.equal(check(long).status, 0, "the number doesn't count in the strict style");
-  }
+  assert.equal(check(long).status, 0, "the number doesn't count in the strict style");
 
   config(
     `{ commitMessage: { style: 'conventional', rules: { 'header-max-length': [2, 'always', 50] } }, pullRequest: true }`,
@@ -1779,9 +1773,6 @@ test('a tag has the version of the project, and a push the signatures', () => {
   assert.match(push('refs/heads/main').output, /[0-9a-f]{7} isn't signed[\s\S]*-S" --root/);
 });
 
-/** Whether the installed radar has the kinds of its writing style, which the house style of texts is made of. */
-const KNOWS_STYLE = 'STYLE' in defaults;
-
 test('texts: What is always a mistake stops a commit, without a setting', () => {
   begin();
   write('.git/info/exclude', 'node_modules\n');
@@ -1962,7 +1953,7 @@ test('texts: A project with its own config for textlint has its choice', () => {
   assert.equal(solo('pre-commit').status, 0);
 });
 
-test('texts: The house style is there when it is chosen', { skip: !KNOWS_STYLE && 'needs the next radar' }, () => {
+test('texts: The house style is there when it is chosen', () => {
   const wrong = {
     'We do not know.': "don't",
     'It opens at 3 p.m. today.': '3:00 PM',

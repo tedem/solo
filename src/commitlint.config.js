@@ -3,7 +3,6 @@
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import radar from '@tedem/commitlint-plugin-radar';
 import { readConfig } from './config.js';
 
 /** @type {Record<string, string>} */
@@ -50,14 +49,12 @@ async function load(plugin) {
 
 /**
  * A length set for `header-max-length` is the one that counts: The strict style has a rule of its own for it, which
- * would hold the message to another. An older radar doesn't know that rule, and commitlint refuses one it doesn't know.
+ * would hold the message to another.
  *
  * @param {Record<string, unknown>} [rules]
  */
 const withOneLength = (rules) =>
-  rules && 'header-max-length' in rules && !('header-length' in rules) && 'header-length' in radar.rules
-    ? { ...rules, 'header-length': [0] }
-    : rules;
+  rules && 'header-max-length' in rules && !('header-length' in rules) ? { ...rules, 'header-length': [0] } : rules;
 
 export default async () => {
   const { commitMessage } = await readConfig();

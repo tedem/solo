@@ -1,8 +1,5 @@
 // The checks of texts, by name. textlint finds what they look for: Each is a pattern for a rule it has already.
-import * as radar from '@tedem/commitlint-plugin-radar';
-
-/** Version 0.1.1 has fewer of these: What it lacks is left out here. @type {any} */
-const { defaults, britishProblem, commaProblem, numberProblem } = radar;
+import { britishProblem, commaProblem, defaults, numberProblem } from '@tedem/commitlint-plugin-radar';
 
 /**
  * `write` gives the right form of what is found; one that is right already is no problem. `say` is for a problem
@@ -89,11 +86,11 @@ const wholeMonth = (text) =>
   );
 
 /**
- * The kinds of the radar that is installed. Version 0.1.1 has none yet.
+ * The kinds of radar's `writing-style`.
  *
  * @type {Record<string, { pattern: RegExp, write: (found: string, options?: { dates?: boolean }) => string }>}
  */
-const STYLE = defaults.STYLE ?? {};
+const STYLE = defaults.STYLE;
 
 /** For what radar reads in whole sentences. */
 const SENTENCE = /[^\s.!?](?:[^.!?]|[.!?](?!\s))*[.!?]?/g;
@@ -105,7 +102,7 @@ const SENTENCE = /[^\s.!?](?:[^.!?]|[.!?](?!\s))*[.!?]?/g;
  */
 export const STRICT = {
   ...Object.fromEntries(
-    SHARED.filter((kind) => Object.hasOwn(STYLE, kind)).map((kind) => [
+    SHARED.map((kind) => [
       kind,
       {
         pattern: STYLE[kind].pattern,
@@ -128,24 +125,16 @@ export const STRICT = {
     english: true,
   },
   // These two are guesses from the words, so they only warn, as in radar's strict preset.
-  ...(numberProblem
-    ? {
-        numbersInWords: {
-          pattern: SENTENCE,
-          say: (/** @type {string} */ found) => numberProblem(found),
-          english: true,
-          level: 'warn',
-        },
-      }
-    : {}),
-  ...(commaProblem
-    ? {
-        serialComma: {
-          pattern: SENTENCE,
-          say: (/** @type {string} */ found) => commaProblem(found),
-          english: true,
-          level: 'warn',
-        },
-      }
-    : {}),
+  numbersInWords: {
+    pattern: SENTENCE,
+    say: (found) => numberProblem(found),
+    english: true,
+    level: 'warn',
+  },
+  serialComma: {
+    pattern: SENTENCE,
+    say: (found) => commaProblem(found),
+    english: true,
+    level: 'warn',
+  },
 };
