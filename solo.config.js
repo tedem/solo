@@ -32,13 +32,14 @@ export default defineConfig({
   fileSize: '5 MB',
   lockfile: true,
   author: true,
-  branch: true,
+  branch: { words: 5 },
   // Straight to main is fine; its history stays.
   protect: { direct: true },
   history: true,
-  tags: true,
+  tags: { name: true, keep: true, commit: true, verify: true },
+  release: { verbs: true },
   // `npx solo` would look for an installed copy; here the code itself runs.
-  agents: { command: 'node bin/solo.js', text: 'Never push: the owner does.' },
+  agents: { command: 'node bin/solo.js', limits: true },
   // Before each commit, for the staged files.
   staged: {
     // Formats them, and fixes or reports what the linter finds.

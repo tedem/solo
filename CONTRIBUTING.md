@@ -1,6 +1,6 @@
 # Contributing
 
-The [shared contributing rules](https://github.com/tedem/.github/blob/main/CONTRIBUTING.md) hold here: signing, commit messages, types, branches, pull requests and releases. This file adds only what this package needs.
+The [shared contributing rules](https://github.com/tedem/.github/blob/main/CONTRIBUTING.md) hold here: signing, commit messages, writing style, types, branches, pull requests, and releases. This file adds only what this package needs.
 
 ## Setup
 
@@ -14,7 +14,7 @@ npm install
 
 - **pre-commit:** runs the quick checks: secrets, conflict markers, debug leftovers, tasks without an issue, whitespace, file names, large files, the author's address, the lock file and the name of the branch. Then it formats the staged files and runs the linter on them with `vp check --fix`.
 - **commit-msg:** checks the message.
-- **pre-push:** stops a push that rewrites `main`, looks for merges, unfinished or unsigned commits and refused messages, checks the message and the signature of a version tag, then runs the formatting and lint check, the type check and the tests. Skip once with `git push --no-verify`.
+- **pre-push:** stops a push that rewrites `main`, looks for merges, unfinished or unsigned commits, and refused messages, checks the name, the message, and the signature of a version tag, then runs the formatting and lint check, the type check, and the tests. Skip once with `git push --no-verify`.
 
 `npm install` writes the hooks to `.solo/_/`, and `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` for AI agents. None of them is in the repository.
 
