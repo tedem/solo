@@ -68,11 +68,11 @@ test/solo.test.js          The tests
 
 ## Code
 
-- **One config file:** everything a project sets goes in `solo.config.js`. A new setting comes with its types in `types/index.d.ts`, tests, and its place in `README.md`. A key Solo doesn't know stays an error.
-- **Simple output:** a check that passes prints one line. One that fails prints what is wrong and, where it is known, how to solve it, and nothing else, unless `output` asks for more. All of it goes through `src/output.js`, in plain words, without the names of the tools inside.
+- **One config file:** Everything a project sets goes in `solo.config.js`. A new setting comes with its types in `types/index.d.ts`, tests, and its place in `README.md`. A key Solo doesn't know stays an error.
+- **Simple output:** A check that passes prints one line. One that fails prints what is wrong and, where it is known, how to solve it, and nothing else, unless `output` asks for more. All of it goes through `src/output.js`, in plain words, without the names of the tools inside.
 - **Nothing lost:** `solo init` keeps the files and settings that are there, and a failed check leaves the person's work and message as they were.
-- **Few dependencies:** what Node.js can do needs no package. Every dependency is installed in each project that uses Solo.
-- **Every system:** hooks are plain `sh`, which Git brings to Windows too. Nothing else may count on a shell or on `/` in paths.
+- **Few dependencies:** What Node.js can do needs no package. Every dependency is installed in each project that uses Solo.
+- **Every system:** Hooks are plain `sh`, which Git brings to Windows too. Nothing else may count on a shell or on `/` in paths.
 
 ## Commit messages
 
