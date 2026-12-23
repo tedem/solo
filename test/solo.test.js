@@ -20,7 +20,7 @@ import { messageFrom } from '../src/commit.js';
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
 const BIN = join(PACKAGE, 'bin/solo.js');
 
-/** Whether the installed radar is newer than 0.1.1: some of its rules are tested only then. */
+/** Whether the installed radar is newer than 0.1.1: Some of its rules are tested only then. */
 const KNOWS_LENGTH = 'header-length' in radar.rules;
 
 /** @type {string} */
@@ -71,7 +71,7 @@ const begin = () => {
 
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-test('init adds the config, the hooks and the prepare script', () => {
+test('init adds the config, the hooks, and the prepare script', () => {
   assert.equal(solo('init').status, 0);
   assert.equal(JSON.parse(read('package.json')).scripts.prepare, 'solo install');
   assert.match(read('solo.config.js'), /defineConfig/);
@@ -180,7 +180,7 @@ test('init finds where the code is, so feat and fix pass without a change to the
   assert.match(add('scripts/c.js', 'feat: add script').output, /type-fits-files/, 'the rule is on');
 });
 
-test('init knows Laravel, Rust and several packages, and leaves the rule off without code', () => {
+test('init knows Laravel, Rust, and several packages, and leaves the rule off without code', () => {
   const started = () => {
     rmSync(join(dir, 'solo.config.js'), { force: true });
     const { status, output } = solo('init');
@@ -350,7 +350,7 @@ test('`commit-msg --last` judges the type by the files of the last commit', () =
   files({ 'src/a.js': '' });
   git('add', '-A');
   git('commit', '-m', 'feat: add dark theme');
-  // Work that is not part of the commit, first as it is, then staged.
+  // Work that isn't part of the commit, first as it is, then staged.
   files({ 'test/a.js': '' });
 
   for (const option of ['--last', '-l']) {
@@ -381,7 +381,7 @@ test('a message changed with `--amend` is judged by the files of its commit', ()
   files({ 'src/a.js': '' });
   git('add', '-A');
   git('commit', '-m', 'feat: add dark theme');
-  // Work that is not part of the commit.
+  // Work that isn't part of the commit.
   files({ 'test/a.js': '' });
   const accepted = git('commit', '--amend', '-m', 'feat: add light theme');
   assert.equal(accepted.status, 0, accepted.output);
@@ -409,7 +409,7 @@ test('`commit-msg --from` judges each commit by its own files', () => {
   add('src/a.js', 'feat: add dark theme');
   add('test/a.js', 'test: check theme');
   git('tag', 'v1.0.0');
-  // Work that is not part of any commit.
+  // Work that isn't part of any commit.
   files({ 'test/b.js': '' });
 
   const accepted = solo('commit-msg', '--from', 'HEAD~2');
@@ -537,7 +537,7 @@ test('each problem says how to solve it, and colors follow the terminal', () => 
   env.NO_COLOR = '1';
 });
 
-test('a type that does not fit the files says how to name the folders of the app', () => {
+test("a type that doesn't fit the files says how to name the folders of the app", () => {
   config('{}');
   git('add', '-A');
   git('commit', '-m', 'chore: init');
@@ -581,7 +581,7 @@ test('the suggested command works from a folder inside the repository', () => {
   assert.equal(readFileSync(join(dir, 'docs', file), 'utf8'), 'updated the things\n');
 });
 
-test('what npm says of itself is left out, and its errors are not', () => {
+test("what npm says of itself is left out, and its errors aren't", () => {
   write(
     'package.json',
     JSON.stringify({ name: 'x', version: '1.0.0', type: 'module', scripts: { bad: 'node bad.js' } }),
@@ -636,7 +636,7 @@ test('the output of commands that pass is shown when asked for', () => {
 // Put together here, so that this file holds no secret itself.
 const TOKEN = `ghp_${'a1B2'.repeat(9)}`;
 
-test('secrets stay out of a commit, and are not shown', () => {
+test("secrets stay out of a commit, and aren't shown", () => {
   config('{ commitMessage: false, secrets: true }');
   solo('init');
   write('a.js', `const one = 1;\nconst token = '${TOKEN}';\n`);
@@ -658,7 +658,7 @@ test('secrets stay out of a commit, and are not shown', () => {
   assert.equal(git('commit', '-m', 'x').status, 0);
 });
 
-test('secrets: files can be left out, and patterns added or turned off', () => {
+test('secrets: Files can be left out, and patterns added or turned off', () => {
   write('a.js', `${TOKEN} acme-123\n`);
   git('add', '-A');
   config(`{ secrets: { ignore: ['a.js'] } }`);
@@ -678,7 +678,7 @@ test('a password is found by where it stands', () => {
     write('a.txt', `${lines.join('\n')}\n`);
     git('add', 'a.txt');
     const { output } = solo('pre-commit');
-    assert.ok(!output.includes(random) && !output.includes(hex), 'the secret is not shown');
+    assert.ok(!output.includes(random) && !output.includes(hex), "the secret isn't shown");
     return [...output.matchAll(/(address with password|password or key) in\s+a\.txt:(\d+)/g)].map(
       ([, kind, line]) => `${line} ${kind}`,
     );
@@ -772,7 +772,7 @@ test('dependencies go with their lock file', () => {
 
   write('package.json', '{ "name": "x", "type": "module", "scripts": { "a": "b" } }\n');
   git('add', '-A');
-  assert.equal(solo('pre-commit').status, 0, 'scripts are not locked');
+  assert.equal(solo('pre-commit').status, 0, "scripts aren't locked");
 
   write('packages/a/package.json', '{ "name": "a", "dependencies": { "b": "1" } }\n');
   git('add', '-A');
@@ -869,7 +869,7 @@ test('a pull request from a fork may keep the name of its branch', () => {
   assert.equal(check('a/b'), 1, 'the own ones are looked at');
 });
 
-test('release shows the version, the tag message and the notes', () => {
+test('release shows the version, the tag message, and the notes', () => {
   const commit = (/** @type {string[]} */ ...messages) =>
     git('commit', '-q', '--allow-empty', ...messages.flatMap((message) => ['-m', message]));
   git('remote', 'add', 'origin', 'git@github.com:a/b.git');
@@ -1073,7 +1073,7 @@ test('a tag has the name of a release, stays, and is on the release commit, when
   assert.match(push('v1.4.0').output, /doesn't fit/);
 });
 
-test('a signature Git cannot verify stops the push, when asked for', () => {
+test("a signature Git can't verify stops the push, when asked for", () => {
   const key = join(dir, 'node_modules/key');
   execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', '', '-f', key]);
   const settings = Object.entries({ 'gpg.format': 'ssh', 'user.signingkey': `${key}.pub`, 'commit.gpgsign': 'true' });
@@ -1166,7 +1166,7 @@ test('the rules of radar can be left out, and other plugins added', () => {
   );
   assert.match(check('feat: add thing').output, /name the ticket mine/);
 
-  // Installed in the project, where Solo itself does not look.
+  // Installed in the project, where Solo itself doesn't look.
   mkdirSync(join(dir, 'node_modules/commitlint-plugin-other'));
   write('node_modules/commitlint-plugin-other/package.json', '{ "main": "index.cjs" }');
   write(
@@ -1245,7 +1245,7 @@ test('leftovers of debugging stay out of a commit', () => {
   ]);
 });
 
-test('debug: patterns can be added, changed and turned off', () => {
+test('debug: Patterns can be added, changed, and turned off', () => {
   write('a.js', "console.log('x');\ninspect(y);\n");
   write('a.txt', 'inspect(y);\n');
   git('add', '-A');
@@ -1266,7 +1266,7 @@ function withRemote() {
   git('commit', '-q', '--no-verify', '-m', 'chore: init');
 }
 
-test('a command that passed does not run again for the same commit', () => {
+test("a command that passed doesn't run again for the same commit", () => {
   const RAN = 'node_modules/ran';
   const runs = () => (existsSync(join(dir, RAN)) ? read(RAN).length : 0);
   const commit = (/** @type {string} */ message) => {
@@ -1289,7 +1289,7 @@ test('a command that passed does not run again for the same commit', () => {
   assert.match(git('push', 'origin', 'v1.0.0').output, /✓ node run\.js  passed before\n\n  All passed/);
   assert.equal(runs(), 3);
 
-  // Files that are not those of the commit.
+  // Files that aren't those of the commit.
   write('new.txt', 'x\n');
   solo('pre-push');
   solo('pre-push');
@@ -1414,7 +1414,7 @@ test('check looks at the title of a pull request, as a squash merge takes it', (
   files({ 'src/a.js': '' });
   git('add', '-A');
   git('commit', '-q', '-m', 'feat: add page');
-  // Its last commit alone would not fit the title.
+  // Its last commit alone wouldn't fit the title.
   files({ 'a.md': '' });
   git('add', '-A');
   git('commit', '-q', '-m', 'docs: explain page');
@@ -1438,7 +1438,7 @@ test('check looks at the title of a pull request, as a squash merge takes it', (
   const refused = check('Added stuff.');
   assert.equal(refused.status, 1);
   assert.match(refused.output, /✓ Commit messages     2 passed\n  ✕ Pull request title  2 problems: Added stuff\.\n/);
-  assert.match(check('feat: add page.').output, /leave out the period/, 'the number does not hide it');
+  assert.match(check('feat: add page.').output, /leave out the period/, "the number doesn't hide it");
   assert.match(check('docs: add page').output, /type-fits-files/, 'by the files of all commits');
 
   const long = `feat: add ${'x'.repeat(40)}`;
@@ -1446,7 +1446,7 @@ test('check looks at the title of a pull request, as a squash merge takes it', (
   assert.equal(check(long.slice(0, 44)).status, 0);
 
   if (KNOWS_LENGTH) {
-    assert.equal(check(long).status, 0, 'the number does not count in the strict style');
+    assert.equal(check(long).status, 0, "the number doesn't count in the strict style");
   }
 
   config(
@@ -1690,7 +1690,7 @@ test('a push leaves a clean history', () => {
   assert.match(git('push').output, /✕ Git history/);
 });
 
-test('whitespace: spaces, line ends and the last newline', () => {
+test('whitespace: spaces, line ends, and the last newline', () => {
   config('{ whitespace: true }');
   git('config', 'core.autocrlf', 'false');
   write('a.js', 'one \ntwo\t\nthree\n');
@@ -1714,7 +1714,7 @@ test('whitespace: spaces, line ends and the last newline', () => {
 
 test('names that differ only in capitals are found, in folders too', () => {
   config('{ fileNames: true }');
-  // Put in the index by hand: on macOS one file would take the place of the other.
+  // Put in the index by hand: On macOS one file would take the place of the other.
   const blob = run('git', ['hash-object', '-w', '--stdin'], 'x').output.trim();
   const add = (/** @type {string} */ path) => git('update-index', '--add', '--cacheinfo', `100644,${blob},${path}`);
   add('src/Button.js');
@@ -1782,7 +1782,7 @@ test('a tag has the version of the project, and a push the signatures', () => {
 /** Whether the installed radar has the kinds of its writing style, which the house style of texts is made of. */
 const KNOWS_STYLE = 'STYLE' in defaults;
 
-test('texts: what is always a mistake stops a commit, without a setting', () => {
+test('texts: What is always a mistake stops a commit, without a setting', () => {
   begin();
   write('.git/info/exclude', 'node_modules\n');
   write('a.md', 'All is well.\n');
@@ -1822,7 +1822,7 @@ test('texts: what is always a mistake stops a commit, without a setting', () => 
   assert.doesNotMatch(solo('pre-commit').output, /Texts/, 'nothing is said without a text');
 });
 
-test('texts: the basic checks find mistakes, and leave alone what may be right', () => {
+test('texts: The basic checks find mistakes, and leave alone what may be right', () => {
   const wrong = {
     'Go to the the page.': 'repeatedWords',
     'This is a a page.': 'repeatedWords',
@@ -1869,7 +1869,7 @@ test('texts: the basic checks find mistakes, and leave alone what may be right',
   assert.match(solo('text').output, /3 problems|2 problems/);
 });
 
-test('texts: checks can be turned off, changed, and added, and files chosen', () => {
+test('texts: Checks can be turned off, changed, and added, and files chosen', () => {
   write('a.md', 'Go to the the acme page.\n');
   write('b.mdx', 'Go to the the page.\n');
   const [, ...paths] = ['', 'a.md', 'b.mdx'];
@@ -1921,7 +1921,7 @@ test('texts: `--fix` keeps the line ends and the first mark of a file, and works
   assert.equal(git('show', ':a.md').output, 'Open the page.\n');
 });
 
-test('texts: a project with its own config for textlint has its choice', () => {
+test('texts: A project with its own config for textlint has its choice', () => {
   begin();
   write('.git/info/exclude', 'node_modules\n');
   write('a.md', 'Open the the foo page.\n');
@@ -1962,7 +1962,7 @@ test('texts: a project with its own config for textlint has its choice', () => {
   assert.equal(solo('pre-commit').status, 0);
 });
 
-test('texts: the house style is there when it is chosen', { skip: !KNOWS_STYLE && 'needs the next radar' }, () => {
+test('texts: The house style is there when it is chosen', { skip: !KNOWS_STYLE && 'needs the next radar' }, () => {
   const wrong = {
     'We do not know.': "don't",
     'It opens at 3 p.m. today.': '3:00 PM',
@@ -2086,7 +2086,7 @@ test('an install writes the files for agents, and Git leaves them out', () => {
   assert.equal(exclude(), 'mine\n');
   assert.match(git('status', '--short').output, /AGENTS/);
 
-  // One that is in the repository is the project's: an install does not change it.
+  // One that is in the repository is the project's: An install doesn't change it.
   write('AGENTS.md', 'Ours\n');
   git('add', 'AGENTS.md');
   config('{ agents: true }');
