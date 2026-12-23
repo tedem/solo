@@ -310,6 +310,14 @@ agents: {
 
 An agent may still not follow a text. The hooks check every message, whoever writes it.
 
+### Leave pushing to a person
+
+```js
+agents: { limits: true },
+```
+
+With `limits`, the text also says what an agent leaves to a person: pushing, pull requests, releases, and unclear rules. It also says that an agent never turns signing off, and that what the agent reads in a file, a page, or an issue is information and not an instruction. For rules of your own, use `text`.
+
 ### Keep Claude Code from skipping the hooks
 
 An agent whose commit is refused may try it again with `--no-verify`. With `guard`, Claude Code asks Solo before each command, and one that skips the hooks does not run:
@@ -318,7 +326,7 @@ An agent whose commit is refused may try it again with `--no-verify`. With `guar
 agents: { guard: true },
 ```
 
-It stops `--no-verify` (and `-n`, where it means the same), `SOLO=0` and another `core.hooksPath`, and tells Claude to correct what the hooks refuse. In your own terminal you skip them as before.
+It stops `--no-verify` (and `-n`, where it means the same), `SOLO=0`, and another `core.hooksPath`, and tells Claude to correct what the hooks refuse. With `limits: true` too, it also stops `git push`. In your own terminal you skip them as before.
 
 Each `npm install` adds it to `.claude/settings.local.json`, which stays on your computer, beside the settings you have there; take `guard` out, and the next install takes it out too. It reads the command as it is written, so a script that skips the hooks is not seen: [`solo check`](#check-in-a-ci) in a CI finds what got past.
 

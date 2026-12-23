@@ -139,19 +139,30 @@ function skips(command, args) {
   return false;
 }
 
-/** What a `git` command skips the hooks with, or an empty string. @param {string[]} args */
-function gitSkips(args) {
+/** What `pushes` finds. */
+const PUSH = 'git push';
+
+/**
+ * What a `git` command skips the hooks with, or an empty string.
+ *
+ * @param {string[]} args @param {boolean} pushes Whether to look for a push instead.
+ */
+function gitSkips(args, pushes) {
   let index = 0;
 
   for (; args[index]?.startsWith('-'); index += 1) {
     const value = GIT_VALUES.has(args[index]) ? args[(index += 1)] : args[index];
 
-    if (HOOKS_PATH.test(value ?? '')) {
+    if (!pushes && HOOKS_PATH.test(value ?? '')) {
       return 'core.hooksPath';
     }
   }
 
   const [command = '', ...rest] = args.slice(index);
+
+  if (pushes) {
+    return command === 'push' ? PUSH : '';
+  }
 
   if (command === 'config') {
     const key = rest.findIndex((arg) => HOOKS_PATH.test(arg));
@@ -168,21 +179,21 @@ function gitSkips(args) {
  * What a line of shell skips the hooks with, or an empty string. It reads what is written there: a script that does
  * the same is not seen.
  *
- * @param {string} line
+ * @param {string} line @param {boolean} [pushes] Whether to look for a push instead.
  * @returns {string}
  */
-export function skipsHooks(line) {
+export function skipsHooks(line, pushes = false) {
   for (const words of commandsIn(line)) {
     let index = 0;
 
     for (; index < words.length; index += 1) {
       const word = words[index];
 
-      if (/^SOLO=0$/.test(word)) {
+      if (!pushes && /^SOLO=0$/.test(word)) {
         return 'SOLO=0';
       }
 
-      if (/^GIT_CONFIG\w*=/.test(word) && HOOKS_PATH.test(word)) {
+      if (!pushes && /^GIT_CONFIG\w*=/.test(word) && HOOKS_PATH.test(word)) {
         return 'core.hooksPath';
       }
 
@@ -196,14 +207,14 @@ export function skipsHooks(line) {
     let found = '';
 
     if (name === 'git') {
-      found = gitSkips(args);
-    } else if (name === 'solo' && args[0] === 'commit') {
+      found = gitSkips(args, pushes);
+    } else if (!pushes && name === 'solo' && args[0] === 'commit') {
       found = skips('commit', args.slice(1)) ? '--no-verify' : '';
     } else if (name === 'eval') {
-      found = skipsHooks(args.join(' '));
+      found = skipsHooks(args.join(' '), pushes);
     } else if (SHELLS.has(name)) {
       const script = args.findIndex((arg) => /^-[a-z]*c$/.test(arg));
-      found = script < 0 ? '' : skipsHooks(args[script + 1] ?? '');
+      found = script < 0 ? '' : skipsHooks(args[script + 1] ?? '', pushes);
     }
 
     if (found) {
@@ -214,8 +225,14 @@ export function skipsHooks(line) {
   return '';
 }
 
+/** Whether a line of shell pushes. @param {string} line */
+export const pushes = (line) => skipsHooks(line, true) !== '';
+
 /** Whether the project asks for it. @param {import('../types/index.js').SoloConfig} config */
 export const isGuarded = ({ agents }) => typeof agents === 'object' && agents.guard === true;
+
+/** Whether agents leave pushing and the like to a person. @param {import('../types/index.js').SoloConfig} config */
+export const hasLimits = ({ agents }) => typeof agents === 'object' && agents.limits === true;
 
 /** @typedef {{ command?: string, args?: string[] }} Handler */
 

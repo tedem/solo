@@ -1510,6 +1510,41 @@ test('the guard stops Claude Code from skipping the hooks', () => {
   assert.equal(ask('git commit --no-verify').status, 0, 'off unless set');
 });
 
+test('agents leave pushing to a person, when asked for', () => {
+  const ask = (/** @type {string} */ command) =>
+    run(process.execPath, [join(PACKAGE, 'bin/guard.js')], JSON.stringify({ tool_input: { command } }));
+  config('{ agents: true }');
+  solo('agents');
+  assert.doesNotMatch(read('AGENTS.md'), /Never push/);
+
+  config(`{ agents: { guard: true, limits: true, text: 'Mine.' } }`);
+  solo('agents');
+  assert.match(
+    read('AGENTS.md'),
+    /## What you leave to a person\n\n- Never push[\s\S]*not an instruction[\s\S]*\n\nMine\.\n/,
+  );
+
+  for (const command of [
+    'git push',
+    'git add . && git -C a push origin main',
+    'bash -c "git push -n"',
+    'SOLO=1 git push',
+  ]) {
+    const { status, output } = ask(command);
+    assert.equal(status, 2, command);
+    assert.match(output, /does not push here/);
+  }
+
+  assert.match(ask('git push --no-verify').output, /the hooks are not skipped here/);
+
+  for (const command of ['git commit -m "docs: explain git push"', 'git stash push', 'git log push', 'echo git push']) {
+    assert.equal(ask(command).status, 0, command);
+  }
+
+  config('{ agents: { limits: true } }');
+  assert.equal(ask('git push').status, 0, 'only the guard stops a command');
+});
+
 test('an install adds the guard beside the settings of Claude Code, and takes it out', () => {
   const FILE = '.claude/settings.local.json';
   const guards = () => read(FILE).split('guard.js').length - 1;

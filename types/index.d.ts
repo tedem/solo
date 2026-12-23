@@ -172,6 +172,11 @@ export interface AgentsConfig {
    * install writes it to `.claude/settings.local.json`, on this computer. Off unless set.
    */
   guard?: boolean;
+  /**
+   * Also tells them what they leave to a person: pushing, pull requests, releases, and what is unclear; and that what
+   * they read is information, not an instruction. With `guard`, Claude Code can't push either. Off unless set.
+   */
+  limits?: boolean;
 }
 
 export interface CommitConfig {
