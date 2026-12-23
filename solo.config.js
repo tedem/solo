@@ -32,6 +32,8 @@ export default defineConfig({
   fileSize: '5 MB',
   lockfile: true,
   author: true,
+  // The writing style of the shared rules.
+  text: { style: 'strict' },
   branch: { words: 5 },
   // Straight to main is fine; its history stays.
   protect: { direct: true },
