@@ -12,12 +12,51 @@ const NOTES = { feat: 'Added', perf: 'Changed', revert: 'Changed', refactor: fal
 /** The kinds of change that call for a release, and the types of commits in each. */
 const KINDS = { features: ['feat'], changes: ['perf', 'revert'], fixes: ['fix'] };
 
+/**
+ * The commits a message takes back, by their hashes: in the footer `Refs:`, or in the words Git writes by itself.
+ *
+ * @param {string} message
+ */
+const takenBack = (message) =>
+  /^revert(?:\([^)]*\))?!?: |^revert "/i.test(message)
+    ? [...message.matchAll(/^(?:Refs: |This reverts commit )(.+)/gm)].flatMap(
+        ([, hashes]) => hashes.match(/(?<![#\w])[0-9a-f]{7,64}\b/g) ?? [],
+      )
+    : [];
+
+/**
+ * The messages of the commits, oldest first. One that a later commit takes back was never released, so neither
+ * of the two counts.
+ *
+ * @param {string} range
+ */
+function messages(range) {
+  const commits = git(['log', '--no-merges', '--reverse', '--format=%H%n%B%x00', range])
+    .split('\0')
+    .map((text) => /^(\w+)\n([\s\S]*)$/.exec(text.trim()) ?? [])
+    .map(([, id = '', message = '']) => ({ id, message: message.trim() }));
+  /** @type {Set<string>} */
+  const undone = new Set();
+
+  // From the last one back: a revert that is itself taken back takes nothing back.
+  for (const { id, message } of [...commits].reverse()) {
+    const hashes = undone.has(id) ? [] : takenBack(message);
+    const here = commits.filter((commit) => hashes.some((hash) => commit.id.startsWith(hash)));
+    here.forEach((commit) => undone.add(commit.id));
+
+    // One that also takes back something released still counts.
+    if (hashes.length > 0 && here.length === hashes.length) {
+      undone.add(id);
+    }
+  }
+
+  return commits.filter(({ id }) => !undone.has(id)).map(({ message }) => message);
+}
+
 /** @param {string} range Or one commit, for all up to it. @returns {Change[]} */
 function changes(range) {
-  const log = git(['log', '--no-merges', '--reverse', '--format=%B%x00', range]);
-
-  return log.split('\0').flatMap((message) => {
-    const [, type, mark, subject] = /^(\w+)(?:\([^)]*\))?(!)?: (.+)/.exec(message.trim()) ?? [];
+  return messages(range).flatMap((message) => {
+    const [, type, mark, subject] = /^(\w+)(?:\([^)]*\))?(!)?: (.+)/.exec(message) ?? [];
     const breaks = /^BREAKING[ -]CHANGE: ([\s\S]+?)(?=\n\n|\n[\w-]+: |$(?![\s\S]))/m
       .exec(message)?.[1]
       .replace(/\s+/g, ' ')
@@ -34,7 +73,7 @@ const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const page = () => /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/.exec(askGit('remote', 'get-url', 'origin'))?.[1];
 
 /**
- * What the commits up to `at` since the version before it bring. `calls` is false when they
+ * What the commits up to `at` since the full version before it bring; pre-releases in between do not count. `calls` is false when they
  * leave everything as it works, so that no release is due.
  *
  * @param {import('../types/index.js').ReleaseConfig} setting @param {string} [at] @param {string} [tag] The tag on `at`, when it is made already.
@@ -45,6 +84,7 @@ function since({ prefix = 'v', kinds: own = KINDS }, at = 'HEAD', tag = '') {
     '--tags',
     '--abbrev=0',
     `--match=${prefix}[0-9]*`,
+    `--exclude=${prefix}[0-9]*.[0-9]*.[0-9]*-*`,
     ...(tag ? [`--exclude=${tag}`] : []),
     at,
   );
@@ -217,8 +257,9 @@ export function release({ release: setting = {} }, [only, ...rest]) {
           : `${major}.${minor}.${patch + 1}`;
   } else {
     const own = existsSync('package.json') && JSON.parse(readFileSync('package.json', 'utf8')).version;
-    // 0.0.0 stands for no version yet.
-    next = own && own !== '0.0.0' ? own : '0.1.0';
+    // 0.0.0 stands for no version yet. After a pre-release comes the version it was for.
+    next =
+      own && own !== '0.0.0' ? (askGit('tag', '--list', `${prefix}${own}`) ? own.replace(/-.*$/, '') : own) : '0.1.0';
   }
 
   const tag = `${prefix}${next}`;

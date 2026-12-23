@@ -810,6 +810,45 @@ test('the next version follows the commits, before 1.0.0 too', () => {
   assert.equal(next('0.4.2', 'fix: change page', 'BREAKING CHANGE: use b'), '0.5.0');
 });
 
+test('a pre-release leaves the version it is for as the next one', () => {
+  const commit = (/** @type {string} */ message) => git('commit', '-q', '--allow-empty', '-m', message);
+  const next = () => solo('release', '--next').output.trim();
+  write('package.json', '{ "version": "0.1.0-beta.1" }\n');
+  commit('feat: start');
+  assert.equal(next(), '0.1.0-beta.1', 'as the project says');
+  git('tag', 'v0.1.0-beta.1');
+  commit('fix: keep theme');
+  assert.equal(next(), '0.1.0');
+  git('tag', 'v0.1.0');
+  commit('feat: add page');
+  git('tag', 'v0.2.0-beta.1');
+  commit('fix: keep page');
+  git('tag', 'v0.2.0-rc.1');
+  assert.equal(next(), '0.2.0');
+  assert.match(solo('release', '--notes').output, /- Add page\n\n### Fixed\n\n- Keep page/, 'since the full version');
+});
+
+test('a change taken back before its release is no part of it', () => {
+  const commit = (/** @type {string[]} */ ...messages) => {
+    git('commit', '-q', '--allow-empty', ...messages.flatMap((message) => ['-m', message]));
+    return git('rev-parse', 'HEAD').output.trim();
+  };
+  const old = commit('feat: add header');
+  git('tag', 'v1.0.0');
+  const page = commit('feat: add page (#12)');
+  const undone = commit('revert: add page (#13)', `Refs: ${page.slice(0, 8)}`);
+  assert.match(solo('release').output, /Nothing to release/);
+
+  commit('revert: revert page', `Refs: ${undone}`);
+  assert.equal(solo('release', '--next').output, '1.1.0\n', 'the page is there again');
+
+  git('commit', '-q', '--allow-empty', '-m', 'Revert "feat: add page"', '-m', `This reverts commit ${page}.`);
+  assert.match(solo('release').output, /Nothing to release/, 'in the words of Git too');
+
+  commit('revert: add header', `Refs: ${old}`);
+  assert.equal(solo('release', '--next').output, '1.0.1\n', 'what is released already counts');
+});
+
 test('commit asks only where it can be answered', () => {
   const { status, output } = solo('commit');
   assert.equal(status, 1);

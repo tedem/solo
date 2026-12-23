@@ -320,6 +320,8 @@ The next version follows the commits:
 
 The first release takes the version in `package.json`, or `0.1.0` where there is none or it is `0.0.0`.
 
+They are counted from the last full version: After `1.5.0-beta.1`, the next one is `1.5.0`, with everything since `1.4.2`. A change that a later commit takes back before the release doesn't count, and neither does that `revert`. Solo knows it by the `Refs: <hash>` footer, or by the words Git writes itself.
+
 The tag message is `Release 1.5.0`. The notes have a heading for each kind of change, "Breaking changes" first, then "Added", "Changed" and "Fixed", and end with the "Full Changelog" link on GitHub.
 
 To write the message your own way, give `release.message` a function. It gets the `version`, the `kinds` of change (`features`, `changes`, `fixes`), the `types` of the commits, and whether the release is the `first` or `breaking`:
