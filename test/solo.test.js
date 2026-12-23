@@ -957,11 +957,20 @@ test('commit asks only where it can be answered', () => {
 
 test('commit puts the answers together to a message that passes', () => {
   begin();
-  const none = { scope: '', body: '', breaks: '', takesBack: '' };
-  assert.equal(messageFrom({ ...none, kind: 'feat', subject: 'add page' }), 'feat: add page');
+  const none = { scope: '', body: '', breaks: '', takesBack: '', closes: '' };
+  assert.equal(messageFrom({ ...none, kind: 'feat', subject: 'add page' }, true), 'feat: add page');
 
-  const taken = messageFrom({ ...none, kind: 'revert', subject: 'add page', breaks: 'Use `b`.', takesBack: '76a0823' });
-  assert.match(taken, /\n\nBREAKING CHANGE: Use `b`\.\nRefs: 76a0823$/);
+  const answers = {
+    ...none,
+    kind: 'revert',
+    subject: 'add page',
+    breaks: 'Use `b`.',
+    takesBack: '76a0823',
+    closes: '12, 13',
+  };
+  const taken = messageFrom(answers, true);
+  assert.equal(taken, 'revert: add page\n\nBREAKING CHANGE: Use `b`.\nRefs: 76a0823\nCloses: #12, #13');
+  assert.match(messageFrom(answers, false), /^revert!: add page\n/, 'other styles keep the mark');
   const { status, output } = run(process.execPath, [BIN, 'commit-msg'], taken);
   assert.equal(status, 0, output);
 });

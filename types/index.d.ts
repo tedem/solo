@@ -186,6 +186,8 @@ export interface CommitConfig {
   body?: boolean;
   /** Whether to ask for a breaking change. On by default. */
   breaking?: boolean;
+  /** Whether to ask for the issue it closes, for the footer `Closes: #12`. Off unless set. */
+  issue?: boolean;
 }
 
 /** What a tag message may be made from. */

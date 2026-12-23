@@ -103,11 +103,17 @@ const wrap = (text) => text.replace(/(?![^\n]{1,72}$)([^\n]{1,72})\s/g, '$1\n');
 /**
  * The message, from the answers.
  *
- * @param {Record<'kind' | 'scope' | 'subject' | 'body' | 'breaks' | 'takesBack', string>} answers Empty where there is none.
+ * @param {Record<'kind' | 'scope' | 'subject' | 'body' | 'breaks' | 'takesBack' | 'closes', string>} answers Empty where there is none.
+ * @param {boolean} strict In the strict style, the footer alone marks a breaking change.
  */
-export function messageFrom({ kind, scope, subject, body, breaks, takesBack }) {
-  const head = `${kind}${scope && `(${scope})`}${breaks && '!'}: ${subject}`;
-  const footer = [breaks && wrap(`BREAKING CHANGE: ${breaks}`), takesBack && `Refs: ${takesBack}`];
+export function messageFrom({ kind, scope, subject, body, breaks, takesBack, closes }, strict) {
+  const head = `${kind}${scope && `(${scope})`}${breaks && !strict ? '!' : ''}: ${subject}`;
+  const footer = [
+    breaks && wrap(`BREAKING CHANGE: ${breaks}`),
+    takesBack && `Refs: ${takesBack}`,
+    // "12, 13" is as good as "#12, #13".
+    closes && `Closes: ${closes.replace(/(?<=^|[\s,])\d+(?=$|[\s,])/g, '#$&')}`,
+  ];
 
   return [head, wrap(body), footer.filter(Boolean).join('\n')].filter(Boolean).join('\n\n');
 }
@@ -131,13 +137,14 @@ export async function commitStepByStep(config, check, args) {
   }
 
   const { commitMessage, commit = {} } = config;
-  const { types = TYPES, body: asksBody = true, breaking: asksBreaking = true } = commit;
+  const strict = isStrict(config);
+  const { types = TYPES, body: asksBody = true, breaking: asksBreaking = true, issue: asksIssue = false } = commit;
   const scoped =
     typeof commitMessage === 'object' && commitMessage.style !== undefined && commitMessage.style !== 'strict';
 
   try {
     const kind = await choose('Type', Object.entries(types));
-    let [scope, subject, body, breaks, takesBack] = ['', '', '', '', ''];
+    let [scope, subject, body, breaks, takesBack, closes] = ['', '', '', '', '', ''];
     let message;
 
     // Asked again, with the answers there to edit, until the message passes.
@@ -151,9 +158,9 @@ export async function commitStepByStep(config, check, args) {
       body = asksBody ? await type('Why, if the change does not say (may be empty)', body) : '';
       breaks = asksBreaking ? await type('What breaks, and what to do (may be empty)', breaks) : '';
       // The strict style refuses a revert that does not name its commit.
-      takesBack =
-        kind === 'revert' && isStrict(config) ? await type('Hash of the commit it takes back', takesBack) : '';
-      message = messageFrom({ kind, scope, subject, body, breaks, takesBack });
+      takesBack = kind === 'revert' && strict ? await type('Hash of the commit it takes back', takesBack) : '';
+      closes = asksIssue ? await type('Issue it closes, such as 12 (may be empty)', closes) : '';
+      message = messageFrom({ kind, scope, subject, body, breaks, takesBack, closes }, strict);
     } while (check(message) !== 0);
 
     print('');

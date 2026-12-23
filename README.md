@@ -284,7 +284,7 @@ In the settings of the repository on GitHub, let squash merges take the title of
 npx solo commit
 ```
 
-It asks for the type, the subject, the reason, and what breaks, checks the message, and commits. With the `strict` style, a `revert` also asks for the hash of the commit it takes back. What follows the command goes to `git commit`, such as `npx solo commit -a`.
+It asks for the type, the subject, the reason, and what breaks, checks the message, and commits. With the `strict` style, a `revert` also asks for the hash of the commit it takes back, and a breaking change has its `BREAKING CHANGE:` footer without a `!` before the colon. With `commit: { issue: true }`, it asks for the issue too, and writes `Closes: #12`. What follows the command goes to `git commit`, such as `npx solo commit -a`.
 
 ## AI agents
 
