@@ -141,6 +141,65 @@ function versionsAt(at) {
   );
 }
 
+/** A version as Semantic Versioning writes it. */
+const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
+
+/**
+ * Why a tag has no name for a release, or an empty string. One without a version in it is a tag of another kind.
+ *
+ * @param {string} name @param {true | RegExp} wanted @param {string} prefix
+ */
+function nameProblem(name, wanted, prefix) {
+  const [, major, minor, patch = '0', rest = ''] = /(?:^|\D)(\d+)\.(\d+)(?:\.(\d+))?(-[\w.-]+)?/.exec(name) ?? [];
+
+  if (major === undefined) {
+    return '';
+  }
+
+  if (wanted instanceof RegExp) {
+    return name.search(wanted) === -1 ? `the name of the tag ${name} does not fit ${wanted}` : '';
+  }
+
+  return name.startsWith(prefix) && VERSION.test(name.slice(prefix.length))
+    ? ''
+    : `the tag is named "${name}", not "${prefix}${major}.${minor}.${patch}${rest}"`;
+}
+
+/**
+ * What is wrong with the tags as such, before what is in them: their names, and that a pushed one stays.
+ *
+ * @param {import('../types/index.js').TagsConfig} setting @param {string} prefix
+ * @param {import('./push.js').Pushed[]} pushed
+ */
+function checkNames({ name: wanted = false, keep = false }, prefix, pushed) {
+  return pushed.flatMap(({ id, ref, before }) => {
+    const name = ref.replace(/^refs\/tags\//, '');
+
+    if (name === ref) {
+      return [];
+    }
+
+    if (keep && before !== '' && before !== id && name.startsWith(prefix) && /^\d/.test(name.slice(prefix.length))) {
+      return [
+        {
+          ref,
+          text: `this push ${id === '' ? 'deletes' : 'moves'} the tag ${name}`,
+          hint: 'Others may have it already. The next version puts right what is wrong in it.',
+        },
+      ];
+    }
+
+    const text = wanted && id !== '' ? nameProblem(name, wanted, prefix) : '';
+
+    return text
+      ? [{ ref, text, hint: `Tag the commit again under the right name, and take this one away:\ngit tag -d ${name}` }]
+      : [];
+  });
+}
+
+/** Whether Git knows the key of a signed tag, and the signature is good. @param {string} id */
+const isVerified = (id) => askGit('verify-tag', '--format=%(objectname)', id) !== '';
+
 /**
  * Checks the version tags of a push: that they are signed, and that their message is the one
  * of the release.
@@ -151,8 +210,12 @@ function versionsAt(at) {
  */
 export function checkTags({ tags: setting, release: releasing = {} }, pushed) {
   const { prefix = 'v' } = releasing;
-  const { message: wanted = true, signed = true, version: same = true } = typeof setting === 'object' ? setting : {};
-  const tags = (setting ? pushed : []).flatMap(({ id, ref }) => {
+  const own = typeof setting === 'object' ? setting : {};
+  const { message: wanted = true, signed = true, version: same = true, verify = false, commit = false } = own;
+  const named = setting ? checkNames(own, prefix, pushed) : [];
+  // One with another name is made again, so what is in it does not matter yet.
+  const rest = (setting ? pushed : []).filter(({ ref }) => !named.some((one) => one.ref === ref));
+  const tags = rest.flatMap(({ id, ref }) => {
     const name = ref.startsWith('refs/tags/') ? ref.slice('refs/tags/'.length) : '';
 
     // Without an id the tag is being deleted.
@@ -187,6 +250,11 @@ export function checkTags({ tags: setting, release: releasing = {} }, pushed) {
       }
     }
 
+    const release = `chore: release ${name.slice(prefix.length)}`;
+    const subject = commit ? askGit('show', '-s', '--format=%s', `${id}^{commit}`) : '';
+    // A scope names the package, and a squash merge adds its number.
+    const isRelease = subject.replace(/^chore\([^)]+\):/, 'chore:').replace(/ \(#\d+\)$/, '') === release;
+
     const suggested =
       wanted instanceof RegExp || fits === ''
         ? (right && message) || '<message>'
@@ -207,10 +275,21 @@ export function checkTags({ tags: setting, release: releasing = {} }, pushed) {
             },
           ]
         : []),
+      ...(verify && isSigned && !isVerified(id)
+        ? [
+            {
+              text: `Git cannot verify the signature of ${name}`,
+              hint: `See why. For an SSH key, Git needs gpg.ssh.allowedSignersFile:\ngit verify-tag ${name}`,
+            },
+          ]
+        : []),
+      ...(commit && !isRelease
+        ? [{ text: `the tag ${name} is on "${subject}"`, hint: `Tag the commit of the release, "${release}".` }]
+        : []),
     ];
   });
 
-  return { tags: tags.map(({ name }) => name), found };
+  return { tags: tags.map(({ name }) => name), found: [...named.map(({ text, hint }) => ({ text, hint })), ...found] };
 }
 
 /**

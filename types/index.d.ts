@@ -83,6 +83,11 @@ export interface HistoryConfig {
   messages?: Level;
   /** Commits without a signature. `stop` unless set. */
   unsigned?: Level;
+  /**
+   * Commits whose signature Git can't verify here, because it's bad or its key isn't known. `false` unless set, since a
+   * computer needs everybody's keys for it.
+   */
+  unverified?: Level;
   /** Branches with commits that a push of the main branch leaves out. `warn` unless set. */
   branches?: Level;
   /** The main branches. `main` and `master` unless set. */
@@ -132,6 +137,17 @@ export interface TagsConfig {
   signed?: boolean;
   /** Whether it must be the version in `package.json`, `composer.json` or `Cargo.toml`, where one has it. It must unless set. */
   version?: boolean;
+  /**
+   * Whether a tag with a version in it must have the name of a release: `true` for the prefix and a full version, such as
+   * `v1.2.0`, or a regular expression for names of your own. Off unless set.
+   */
+  name?: boolean | RegExp;
+  /** Stops a push that moves or deletes a version tag the remote has. Off unless set. */
+  keep?: boolean;
+  /** Whether a version tag must be on its release commit, `chore: release 1.2.0`. Off unless set. */
+  commit?: boolean;
+  /** Whether Git must be able to verify the signature here, as `git verify-tag` does. Off unless set. */
+  verify?: boolean;
 }
 
 export interface AgentsConfig {

@@ -11,6 +11,7 @@ const DEFAULTS = {
   unfinished: 'stop',
   messages: 'stop',
   unsigned: 'stop',
+  unverified: false,
   branches: 'warn',
   pattern: /^(?:fixup|squash|amend)! |^(?:\w+(?:\([^)]*\))?!?: )?\[?(?:wip|tmp|temp)\b/i,
   main: ['main', 'master'],
@@ -45,7 +46,7 @@ export function newCommits(pushed) {
  * @param {ReturnType<typeof historySettings>} settings @param {string[]} commits
  * @returns {Found[]}
  */
-export function checkCommits({ merges, unfinished, unsigned, pattern }, commits) {
+export function checkCommits({ merges, unfinished, unsigned, unverified, pattern }, commits) {
   if (commits.length === 0) {
     return [];
   }
@@ -54,15 +55,16 @@ export function checkCommits({ merges, unfinished, unsigned, pattern }, commits)
   const log = git(['log', '--no-walk=unsorted', '--stdin', '--format=%h%x00%P%x00%s'], `${commits.join('\n')}\n`);
 
   // Whether there is a signature, not whether it is good: that needs everybody's keys.
-  const raw = unsigned
-    ? git(['cat-file', '--batch'], `${commits.join('\n')}\n`).split(/^(?=[0-9a-f]{40,64} commit \d+$)/m)
-    : [];
+  const raw =
+    unsigned || unverified
+      ? git(['cat-file', '--batch'], `${commits.join('\n')}\n`).split(/^(?=[0-9a-f]{40,64} commit \d+$)/m)
+      : [];
   const bare = raw
     .filter((one) => !/^gpgsig(?:-sha256)? /m.test(one.split('\n\n', 1)[0]))
     .map((one) => one.split(' ', 1)[0]);
   /** @type {Found[]} */
   const notSigned =
-    bare.length === 0
+    !unsigned || bare.length === 0
       ? []
       : [
           {
@@ -71,6 +73,24 @@ export function checkCommits({ merges, unfinished, unsigned, pattern }, commits)
             stops: unsigned === 'stop',
           },
         ];
+
+  // Asked only when wanted: it runs a program for each signature.
+  const doubtful = unverified
+    ? git(['log', '--no-walk=unsorted', '--stdin', '--format=%H %G?'], `${commits.join('\n')}\n`)
+        .split('\n')
+        .filter((line) => line !== '' && !/ [GU]$/.test(line))
+        .map((line) => line.split(' ')[0])
+        .filter((id) => !bare.includes(id))
+    : [];
+
+  if (doubtful.length > 0) {
+    const one = doubtful.length === 1;
+    notSigned.push({
+      text: `Git cannot verify the signature of ${one ? doubtful[0].slice(0, 7) : `${doubtful.length} commits`}`,
+      hint: `See why. For an SSH key, Git needs gpg.ssh.allowedSignersFile:\ngit verify-commit ${doubtful[0].slice(0, 7)}`,
+      stops: unverified === 'stop',
+    });
+  }
 
   const found = log
     .split('\n')

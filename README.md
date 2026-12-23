@@ -211,6 +211,7 @@ With `history: true`, a push is checked before it leaves. Only commits no remote
 | `unfinished` | First lines such as `fixup! …`, `wip` or `fix: tmp`; `pattern` is for your own                 | `stop`     |
 | `messages`   | Messages `commitMessage` refuses, which got past the hook                                      | `stop`     |
 | `unsigned`   | Commits without a signature                                                                    | `stop`     |
+| `unverified` | Commits whose signature Git can't verify here, because it's bad or its key isn't known         | `false`    |
 | `branches`   | On a push of `main` or `master`: other branches with commits it leaves out, except `backup/**` | `warn`     |
 
 Each is `stop`, `warn` (it is said, and the push goes on) or `false`. `main` names other main branches, and `ignore` the branches that may stay behind.
@@ -367,7 +368,21 @@ release: {
 },
 ```
 
-With `tags: true`, a push of a tag with another message stops, with the command that makes it right.
+With `tags: true`, a push of a tag with another message stops, with the command that makes it right. More can be asked of a tag, each only when you set it:
+
+```js
+tags: {
+  name: true,
+  keep: true,
+  commit: true,
+  verify: true,
+},
+```
+
+- `name`: a tag with a version in it is named `v1.5.0`, not `1.5.0` or `v1.5`. A regular expression is for names of your own.
+- `keep`: a version tag that is on the remote is never moved or deleted.
+- `commit`: the tag is on the commit `chore: release 1.5.0`. A scope and the `(#12)` of a squash merge are fine.
+- `verify`: Git can verify the signature, as with `git verify-tag`. For an SSH key, that needs `gpg.ssh.allowedSignersFile`.
 
 ## Hooks
 

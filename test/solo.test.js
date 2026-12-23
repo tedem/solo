@@ -962,6 +962,71 @@ test('a version tag says what is in it before it is pushed', () => {
   assert.match(push().output, /does not fit/);
 });
 
+test('a tag has the name of a release, stays, and is on the release commit, when asked for', () => {
+  const NONE = '0'.repeat(40);
+  const push = (/** @type {string} */ tag, before = NONE, id = git('rev-parse', tag).output.trim()) =>
+    run(process.execPath, [BIN, 'pre-push'], `refs/tags/${tag} ${id} refs/tags/${tag} ${before}\n`);
+  const tag = (/** @type {string} */ name) => git('tag', '-f', '-a', name, '-m', `Release ${name.replace('v', '')}`);
+  const all = '{ signed: false, name: true, keep: true, commit: true }';
+  git('commit', '-q', '--allow-empty', '-m', 'feat: start');
+  ['1.4.0', 'v1.4', 'v1.4.0', 'nightly'].forEach(tag);
+
+  config('{ tags: { signed: false } }');
+  assert.equal(push('1.4.0').status, 0, 'off unless set');
+  assert.equal(push('v1.4.0', NONE.replace(/0/g, '1')).status, 0);
+  assert.equal(push('v1.4.0', NONE.replace(/0/g, '1'), NONE).status, 0);
+
+  config(`{ tags: ${all} }`);
+  assert.match(push('1.4.0').output, /the tag is named "1\.4\.0", not "v1\.4\.0"[\s\S]*git tag -d 1\.4\.0/);
+  assert.match(push('v1.4').output, /named "v1\.4", not "v1\.4\.0"/);
+  assert.equal(push('nightly').status, 0, 'no version, so no release');
+  assert.match(push('v1.4.0').output, /the tag v1\.4\.0 is on "feat: start"[\s\S]*"chore: release 1\.4\.0"/);
+  assert.match(push('v1.4.0', NONE.replace(/0/g, '1')).output, /this push moves the tag v1\.4\.0/);
+  assert.match(push('v1.4.0', NONE.replace(/0/g, '1'), NONE).output, /this push deletes the tag v1\.4\.0/);
+
+  for (const message of ['chore: release 1.4.0', 'chore: release 1.4.0 (#12)', 'chore(ui): release 1.4.0']) {
+    git('commit', '-q', '--allow-empty', '-m', message);
+    tag('v1.4.0');
+    const { status, output } = push('v1.4.0');
+    assert.equal(status, 0, output);
+  }
+
+  config('{ tags: { signed: false, name: /^ui-v/ } }');
+  tag('ui-v1.4.0');
+  assert.equal(push('ui-v1.4.0').status, 0);
+  assert.match(push('v1.4.0').output, /does not fit/);
+});
+
+test('a signature Git cannot verify stops the push, when asked for', () => {
+  const key = join(dir, 'node_modules/key');
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', '', '-f', key]);
+  const settings = Object.entries({ 'gpg.format': 'ssh', 'user.signingkey': `${key}.pub`, 'commit.gpgsign': 'true' });
+  settings.forEach(([name, value]) => git('config', name, value));
+  git('commit', '-q', '--allow-empty', '-m', 'feat: start');
+  git('tag', '-s', 'v0.1.0', '-m', 'Release 0.1.0');
+  const push = (/** @type {string} */ ref) =>
+    run(
+      process.execPath,
+      [BIN, 'pre-push'],
+      `${ref} ${git('rev-parse', ref).output.trim()} ${ref} ${'0'.repeat(40)}\n`,
+    );
+  const [head, tag] = ['refs/heads/main', 'refs/tags/v0.1.0'];
+
+  config('{ commitMessage: false, tags: true, history: true }');
+  assert.equal(push(head).status, 0, 'off unless set');
+  assert.equal(push(tag).status, 0);
+
+  config(`{ commitMessage: false, tags: { verify: true }, history: { unverified: 'stop' } }`);
+  assert.match(push(head).output, /cannot verify the signature of [0-9a-f]{7}/);
+  assert.match(push(tag).output, /cannot verify the signature of v0\.1\.0/);
+
+  write('node_modules/signers', `test@example.com ${readFileSync(`${key}.pub`, 'utf8')}`);
+  git('config', 'gpg.ssh.allowedSignersFile', join(dir, 'node_modules/signers'));
+  const known = push(head);
+  assert.equal(known.status, 0, known.output);
+  assert.equal(push(tag).status, 0);
+});
+
 test('the hook gets the tags of a real push, and other pushes go through', () => {
   const remote = mkdtempSync(join(tmpdir(), 'solo-remote-'));
   config('{ commitMessage: false, tags: { signed: false } }');
