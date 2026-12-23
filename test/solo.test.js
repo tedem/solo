@@ -452,7 +452,7 @@ for (const file of process.argv.slice(2)) writeFileSync(file, readFileSync(file,
   write('a.txt', 'bad\n2\n3\n4\n5\n6\n7\n8 later\n');
   const committed = git('commit', '-m', 'x');
   assert.equal(committed.status, 0, committed.output);
-  assert.match(committed.output, /^  ✓ Staged files    1 command, \d+m?s/m);
+  assert.match(committed.output, /^  ✓ Staged files    1 command, [\d.]+m?s/m);
   assert.doesNotMatch(committed.output, /Cleaning up|backup/i);
   assert.equal(git('show', 'HEAD:a.txt').output, 'good\n2\n3\n4\n5\n6\n7\n8\n');
   assert.equal(read('a.txt'), 'good\n2\n3\n4\n5\n6\n7\n8 later\n');
@@ -584,7 +584,7 @@ test("what npm says of itself is left out, and its errors aren't", () => {
   );
   write('bad.js', "console.log('wrong'); process.exit(1);\n");
   config(`{ prePush: 'npm run bad' }`);
-  assert.match(solo('pre-push').output, /✕ npm run bad  \d+m?s\n\n    │ wrong\n\n$/);
+  assert.match(solo('pre-push').output, /✕ npm run bad  [\d.]+m?s\n\n    │ wrong\n\n$/);
   config(`{ prePush: 'npm run nothing' }`);
   assert.match(solo('pre-push').output, /Missing script/);
 });
