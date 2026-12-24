@@ -21,7 +21,7 @@ npx solo init
 
 `init` adds what is missing and keeps what is there:
 
-- `solo.config.js`, [the settings](templates/solo.config.js) with a comment for each, yours to change. `init` looks at the project first: It writes down where your code and tests are, and proposes the commands you have, such as `npm test`, in comments. The quick checks are on (`solo.config.mjs` where `package.json` says `"type": "commonjs"`)
+- `solo.config.js`, [the settings](templates/solo.config.js) with a comment for each, yours to change. `init` looks at the project first: It writes down where your code and tests are, and proposes the commands you have, such as `npm test`, in comments. The quick checks are on (`solo.config.mjs` where `package.json` says `"type": "commonjs"`).
 - the `prepare` script `solo install`
 
 Only these two go to the repository. Each `npm install` runs the script, which writes the rest on that computer, where Git leaves it out:
