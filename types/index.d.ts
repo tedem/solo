@@ -130,8 +130,8 @@ export interface TextCheckConfig {
 
 export interface TextConfig extends IgnoreConfig {
   /**
-   * The set of checks: `basic` for what is always a mistake, or `strict` for the house style too, which is
-   * radar's `writing-style` for documents. `basic` unless set.
+   * The set of checks: `basic` for what is always a mistake, or `strict` for the house style too: the
+   * rules of radar's preset for textlint. `basic` unless set.
    */
   style?: 'basic' | 'strict';
   /**
@@ -143,7 +143,7 @@ export interface TextConfig extends IgnoreConfig {
   files?: string[];
   /**
    * Globs of the texts in American English. Unless set, Solo tells it by the name and the words of a file. `true` for
-   * all, or `false` for none: Only the checks for any language are left.
+   * all, or `false` for none: Only the checks for other languages are left.
    */
   english?: boolean | string[];
   /** The config for textlint to follow, or `false` for none. Unless set, the `.textlintrc` of the project, if there is one. */

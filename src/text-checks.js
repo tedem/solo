@@ -1,5 +1,5 @@
-// The checks of texts, by name. textlint finds what they look for: Each is a pattern for a rule it has already.
-import { britishProblem, commaProblem, defaults, numberProblem } from '@tedem/commitlint-plugin-radar';
+// The checks of texts, by name. textlint finds what they look for: Each is a pattern for a rule it has already, or a rule
+// of radar's preset.
 
 /**
  * `write` gives the right form of what is found; one that is right already is no problem. `say` is for a problem
@@ -53,88 +53,52 @@ export const BASIC = {
   },
 };
 
-/** The kinds of radar's `writing-style` that hold for documentation as they do for commit messages. */
-const SHARED = [
-  'timeRanges',
-  'noon',
-  'times',
-  'minutes',
-  'days',
-  'years',
-  'decades',
-  'ordinals',
-  'millions',
-  'percentages',
-  'abbreviations',
-  'examples',
-  'explanations',
-  'ok',
-  'contractions',
-  'unusualContractions',
-  'dashes',
-  'ranges',
-  'ellipses',
-];
-
-const MONTHS = 'January February March April May June July August September October November December'.split(' ');
-
-/** Months are shortened in commit messages only. @param {string} text */
-const wholeMonth = (text) =>
-  text.replace(
-    /\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)t?\b\.?/,
-    (_, short) => MONTHS.find((month) => month.startsWith(short)) ?? short,
-  );
-
 /**
- * The kinds of radar's `writing-style`.
+ * The house style, over the basic checks: the rules of radar's preset for textlint, by the names they have here. A rule
+ * with parts, such as `writing-style`, has a check for each. Of two that find the same place, the first one counts.
  *
- * @type {Record<string, { pattern: RegExp, write: (found: string, options?: { dates?: boolean }) => string }>}
- */
-const STYLE = defaults.STYLE;
-
-/** For what radar reads in whole sentences. */
-const SENTENCE = /[^\s.!?](?:[^.!?]|[.!?](?!\s))*[.!?]?/g;
-
-/**
- * The house style, over the basic checks: what radar looks for in commit messages, by the same names.
- *
- * @type {Record<string, TextCheck>}
+ * @typedef {{ rule: import('@tedem/textlint-rule-preset-radar').RuleName, part?: string }} HouseCheck
+ * @type {Record<string, HouseCheck>}
  */
 export const STRICT = {
   ...Object.fromEntries(
-    SHARED.map((kind) => [
-      kind,
-      {
-        pattern: STYLE[kind].pattern,
-        write: (/** @type {string} */ found) =>
-          kind === 'days' || kind === 'years'
-            ? wholeMonth(STYLE[kind].write(found, { dates: false }))
-            : STYLE[kind].write(found),
-        english: true,
-      },
-    ]),
+    [
+      'timeRanges',
+      'noon',
+      'times',
+      'minutes',
+      'days',
+      'years',
+      'months',
+      'decades',
+      'ordinals',
+      'millions',
+      'thousands',
+      'decimals',
+      'percentages',
+      'abbreviations',
+      'plurals',
+      'examples',
+      'explanations',
+      'ok',
+      'contractions',
+      'unusualContractions',
+      'ranges',
+      'dashes',
+      'ellipses',
+      'quotes',
+    ].map((part) => [part, { rule: /** @type {const} */ ('writing-style'), part }]),
   ),
-  months: {
-    pattern: /\b(?:Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\b\.?(?=\s\d{1,2}\b|\s\d{4}\b)/g,
-    write: wholeMonth,
-    english: true,
-  },
-  americanEnglish: {
-    pattern: defaults.BRITISH,
-    say: (found) => britishProblem(found),
-    english: true,
-  },
-  // These two are guesses from the words, so they only warn, as in radar's strict preset.
-  numbersInWords: {
-    pattern: SENTENCE,
-    say: (found) => numberProblem(found),
-    english: true,
-    level: 'warn',
-  },
-  serialComma: {
-    pattern: SENTENCE,
-    say: (found) => commaProblem(found),
-    english: true,
-    level: 'warn',
-  },
+  americanEnglish: { rule: 'american-english' },
+  namesSpelledByMakers: { rule: 'names-spelled-by-makers' },
+  numbersInWords: { rule: 'numbers-in-words' },
+  serialComma: { rule: 'serial-comma' },
+  capitalAfterColon: { rule: 'capital-after-colon' },
+  joinedSentences: { rule: 'joined-sentences' },
+  quotationMarks: { rule: 'quotation-marks' },
+  possessives: { rule: 'possessives' },
+  listItemPeriods: { rule: 'list-item-periods' },
+  headingCapitals: { rule: 'heading-capitals' },
+  figureAtStart: { rule: 'figure-at-start' },
+  turkishComma: { rule: 'turkish-comma' },
 };

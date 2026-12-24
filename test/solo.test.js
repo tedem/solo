@@ -1996,7 +1996,7 @@ test('texts: The house style is there when it is chosen', () => {
     'It takes 25 percent.': '25%',
     'The U.S. market.': 'US',
     'A file, e.g. this.': 'for example',
-    'The branch, i.e. this.': 'that is',
+    'The branch, i.e. this.': 'that is,',
     'That is okay.': 'OK',
     "You should've gone.": 'should have',
     'One—two.': 'One — two.',
@@ -2044,6 +2044,73 @@ The job runs at midnight. 21st century, 1990s, '90s. US, APIs. You MUST NOT push
   config(`{ text: { style: 'strict', checks: { ok: false, contractions: 'warn' } } }`);
   write('a.md', 'That is okay. We do not know.\n');
   assert.match(solo('text', 'a.md').output, /1 warning\n/);
+});
+
+test('texts: The house style has the rules of the preset, by names of their own', () => {
+  config(`{ text: { style: 'strict' } }`);
+  /** @type {[string, string, 'stops' | 'warns'][]} */
+  const wrong = [
+    ['It doesn’t work.', 'quotes', 'stops'],
+    ['It runs on Github.', 'namesSpelledByMakers', 'stops'],
+    ['It has 12000 users.', 'thousands', 'stops'],
+    ['It takes 3,14 MB.', 'decimals', 'stops'],
+    ["The API's are ready.", 'plurals', 'stops'],
+    ['Note: the server restarts.', 'capitalAfterColon', 'warns'],
+    ['The page loads fast and the menu works on phones.', 'joinedSentences', 'warns'],
+    ["Click 'Send' now.", 'quotationMarks', 'warns'],
+    ["It is James' file.", 'possessives', 'warns'],
+    ['- The server restarts', 'listItemPeriods', 'warns'],
+    ['# Getting Started', 'headingCapitals', 'warns'],
+    ['12 files are changed.', 'figureAtStart', 'warns'],
+  ];
+
+  for (const [text, name, level] of wrong) {
+    write('a.md', `${text}\n`);
+    const { status, output } = solo('text', 'a.md');
+    assert.equal(status, level === 'stops' ? 1 : 0, `${text}\n${output}`);
+    assert.match(output, new RegExp(`a\\.md:1\\s+text: ${name}\\n`), text);
+  }
+
+  write('a.md', 'It runs on Github, and it doesn’t stop.\n');
+  const { output } = solo('text', 'a.md');
+  assert.match(output, /write "GitHub", not "Github" in a\.md:1 text: namesSpelledByMakers\n +Names keep their/);
+  assert.match(output, /write ' \(U\+0027\), not ’ in a\.md:1 text: quotes\n +doesn’t\n/);
+  assert.equal(solo('text', '--fix', 'a.md').status, 0);
+  assert.equal(read('a.md'), "It runs on GitHub, and it doesn't stop.\n");
+
+  // One problem, and not one for each part that knows of it.
+  write('a.md', 'It opens 10-11 AM today.\n');
+  assert.match(solo('text', 'a.md').output, /1 problem\n/);
+  config(`{ text: { style: 'strict', checks: { minutes: false } } }`);
+  write('a.md', 'It opens at 3 PM today.\n');
+  assert.equal(solo('text', 'a.md').status, 0, 'the other parts know that one is off');
+
+  config(`{ text: { checks: { quotes: 'warn', ok: { ignore: ['Okay Studio'] } } } }`);
+  write('a.md', 'It’s Okay Studio. It does not work.\n');
+  assert.match(solo('text', 'a.md').output, /! Texts +1 warning\n/, 'added to the basic checks');
+  write('a.md', 'It is okay.\n');
+  assert.equal(solo('text', 'a.md').status, 1);
+});
+
+test('texts: The house style reads other languages too', () => {
+  config(`{ text: { style: 'strict' } }`);
+  write('README.tr.md', 'Adları, sayıları, ve tarihleri okur.\nSunucu İstanbul’da.\n');
+  const turkish = solo('text', 'README.tr.md');
+  assert.equal(turkish.status, 1);
+  assert.match(turkish.output, /2 problems[^]*:1\s+text: turkishComma[^]*:2\s+text: quotes/);
+
+  write('README.de.md', 'Der „Server“ ist nicht da, okay, e.g. 3 p.m.\n');
+  const german = solo('text', 'README.de.md');
+  assert.match(german.output, /2 problems/);
+  assert.doesNotMatch(german.output, /text: (?!quotes)/);
+
+  // What the config says of a language counts.
+  write('a.md', 'It does not work.\n');
+  config(`{ text: { style: 'strict', english: false } }`);
+  assert.equal(solo('text', 'a.md').status, 0);
+  config(`{ text: { style: 'strict', english: ['*.de.md'] } }`);
+  assert.equal(solo('text', 'a.md').status, 0);
+  assert.match(solo('text', 'README.de.md').output, /text: ok/);
 });
 
 test('check looks at the texts of the commits, as they are in the end', () => {

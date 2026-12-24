@@ -1,5 +1,6 @@
 // Runs textlint, by its engine: The package `textlint` itself is a command with a server in it that Solo has no use for.
 import { basename, dirname, resolve } from 'node:path';
+import { rules as house, rulesConfig } from '@tedem/textlint-rule-preset-radar';
 import { loadConfig } from '@textlint/config-loader';
 import { TextlintKernel } from '@textlint/kernel';
 import patternRule from '@textlint-rule/textlint-rule-pattern';
@@ -7,6 +8,7 @@ import markdown from '@textlint/textlint-plugin-markdown';
 import plain from '@textlint/textlint-plugin-text';
 // @ts-expect-error -- It has no types.
 import comments from 'textlint-filter-rule-comments';
+import { STRICT } from './text-checks.js';
 
 /** @typedef {{ name: string, message: string, line: number, range: readonly [number, number], warns: boolean, fix?: { range: readonly [number, number], text: string } }} Message */
 
@@ -82,14 +84,50 @@ function ownConfig(rc) {
 const asText = ({ source, flags }) =>
   `/${source.replace(/\\([\s\S])/g, (escape, sign) => (/[\w^$\\.*+?()[\]{}|/-]/.test(sign) ? escape : sign))}/${flags.replace(/[gu]/g, '')}`;
 
+/** Finds any text. A part that ignores it says nothing, but the others still know of it. */
+const ANY = /[\s\S]+/;
+
+const LEVELS = /** @type {const} */ ({ warn: 'warning', stop: 'error' });
+
+/**
+ * The rules of radar's preset, one for each check, so that what is found has the name of the check. The parts of
+ * `writing-style` need each other: One leaves a place to another, and "3 PM" takes its minutes only where they are asked
+ * for. So each is told of all that are on.
+ *
+ * @param {Record<string, import('./text.js').Check>} checks @param {string} [language]
+ */
+function houseRules(checks, language) {
+  const chosen = Object.entries(checks).flatMap(([name, { house: of, level, ignore }]) =>
+    of ? [{ name, ...of, level, ignore }] : [],
+  );
+  const parts = Object.keys(STRICT).filter((name) => STRICT[name].part);
+
+  return chosen.map(({ name, rule, part, level, ignore = [] }) => ({
+    ruleId: name,
+    rule: house[rule],
+    options: {
+      severity: level ? LEVELS[level] : rulesConfig[rule].severity,
+      ignore,
+      ...(language ? { language } : {}),
+      ...(part
+        ? Object.fromEntries(
+            parts
+              .filter((other) => other !== part)
+              .map((other) => [other, Object.hasOwn(checks, other) && checks[other].house ? { ignore: [ANY] } : false]),
+          )
+        : {}),
+    },
+  }));
+}
+
 /**
  * What textlint finds in a text.
  *
- * @param {{ path: string, extension: string, text: string }} file
- * @param {Record<string, import('./text-checks.js').TextCheck>} checks @param {string} rc The project's own config, or an empty string.
+ * @param {{ path: string, extension: string, text: string, language?: string }} file The language where it is set, for the house style.
+ * @param {Record<string, import('./text.js').Check>} checks @param {string} rc The project's own config, or an empty string.
  * @returns {Promise<Message[]>}
  */
-export async function lint({ path, extension, text }, checks, rc) {
+export async function lint({ path, extension, text, language }, checks, rc) {
   const { rules = [], filterRules = [], ...more } = rc ? await ownConfig(rc) : {};
   const { messages } = await kernel.lintText(text, {
     filePath: path,
@@ -102,17 +140,24 @@ export async function lint({ path, extension, text }, checks, rc) {
       ...filterRules.filter(({ ruleId }) => ruleId !== 'comments'),
     ],
     rules: [
-      ...Object.entries(checks).map(([name, { pattern, english }]) => ({
-        ruleId: name,
-        rule: moduleOf(patternRule),
-        options: {
-          patterns: [pattern].flat().map((one) => ({
-            pattern: asText(one),
-            message: name,
-            allowNodeTypes: english ? NOT_READ : [],
-          })),
-        },
-      })),
+      ...Object.entries(checks).flatMap(([name, { pattern, english }]) =>
+        pattern
+          ? [
+              {
+                ruleId: name,
+                rule: moduleOf(patternRule),
+                options: {
+                  patterns: [pattern].flat().map((one) => ({
+                    pattern: asText(one),
+                    message: name,
+                    allowNodeTypes: english ? NOT_READ : [],
+                  })),
+                },
+              },
+            ]
+          : [],
+      ),
+      ...houseRules(checks, language),
       ...rules.filter(({ ruleId }) => !Object.hasOwn(checks, ruleId)),
     ],
   });

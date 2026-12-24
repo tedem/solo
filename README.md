@@ -10,7 +10,7 @@
 
 Git hooks, commit message checks, and staged file checks in one package, with one config file.
 
-Solo runs your Git hooks itself and brings together [commitlint](https://commitlint.js.org/), [lint-staged](https://github.com/lint-staged/lint-staged), [textlint](https://textlint.org), and [`@tedem/commitlint-plugin-radar`](https://github.com/tedem/commitlint-plugin-radar). A project installs Solo alone and sets all of them in `solo.config.js`.
+Solo runs your Git hooks itself and brings together [commitlint](https://commitlint.js.org/), [lint-staged](https://github.com/lint-staged/lint-staged), [textlint](https://textlint.org), and radar, for [commit messages](https://github.com/tedem/commitlint-plugin-radar) and for [texts](https://github.com/tedem/textlint-rule-preset-radar). A project installs Solo alone and sets all of them in `solo.config.js`.
 
 ## Install
 
@@ -204,7 +204,15 @@ To hold your texts to one writing style too, choose `strict`:
 text: { style: 'strict' },
 ```
 
-It is radar's [`writing-style`](https://github.com/tedem/commitlint-plugin-radar#writing-style) for documents: American English, times, dates, ordinals, contractions, dashes, and the like, under the same names. Three things differ. Months stay whole: "December 23, 2026". Italics and bold are fine. And `americanEnglish`, `serialComma`, and `numbersInWords` are part of it; the last two only warn, since they guess from the words.
+It brings the rules of [`@tedem/textlint-rule-preset-radar`](https://github.com/tedem/textlint-rule-preset-radar#rules), which explains each with examples. Nothing has to be installed for them. A certain mistake stops the commit, and a guess only warns:
+
+| Checks                                                                                                                                                                                 | When found |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| The parts of [`writing-style`](https://github.com/tedem/textlint-rule-preset-radar#writing-style), each by its own name: `times`, `days`, `contractions`, `dashes`, `quotes`, and more | Stops      |
+| `americanEnglish`, `namesSpelledByMakers`, `turkishComma`                                                                                                                              | Stops      |
+| `serialComma`, `numbersInWords`, `capitalAfterColon`, `joinedSentences`, `quotationMarks`, `possessives`, `listItemPeriods`, `headingCapitals`, `figureAtStart`                        | Warns      |
+
+Most of them read American English only. Turkish texts get `turkishComma`, `headingCapitals`, `capitalAfterColon`, and `quotes`, and texts in other languages only `quotes`.
 
 All of it can be changed:
 
@@ -225,9 +233,9 @@ text: {
 
 - `checks`: `false` turns one off, `'warn'` only says it, and `true` adds one to `basic`. A check with a `pattern` is your own.
 - `files` and `ignore`: which files are checked. Unless set, `*.md`, `*.markdown`, and `*.txt`.
-- `english`: which of them are in American English. Unless set, Solo tells it by the name of a file, such as `README.tr.md` or `docs/tr/`, and by its words. In other languages it checks only characters.
+- `english`: which of them are in American English. Unless set, Solo tells it by the name of a file, such as `README.tr.md` or `docs/tr/`, and by its words. In other languages it checks only characters, and with `strict` also what the house style has for them.
 
-Code, links, quotations, and words in italics are left alone. So is a line with `solo-allow` in it, such as in a comment: `<!-- solo-allow -->`. For a longer passage, use the comments of textlint, each with an empty line around it:
+Code, web addresses, quotations, and words in italics are left alone. So is a line with `solo-allow` in it, such as in a comment: `<!-- solo-allow -->`. For a longer passage, use the comments of textlint, each with an empty line around it:
 
 ```md
 <!-- textlint-disable -->

@@ -8,7 +8,7 @@ import { askGit, gitBytes } from './git.js';
 /**
  * @typedef {import('../types/index.js').SoloConfig} SoloConfig
  * @typedef {import('./text-checks.js').TextCheck} TextCheck
- * @typedef {TextCheck & { ignore?: (string | RegExp)[] }} Check
+ * @typedef {Partial<TextCheck> & { house?: import('./text-checks.js').HouseCheck, ignore?: (string | RegExp)[] }} Check A pattern, or a rule of the house style.
  * @typedef {{ path: string, text: string, lines?: Set<number> }} Text `lines` are those that count; all when there are none.
  * @typedef {{ name: string, text: string, hint: string, stops: boolean, fix?: { range: readonly [number, number], text: string } }} Found
  */
@@ -147,19 +147,30 @@ function isEnglish({ path, text }) {
 const EXACT = /"(?:[^"\n]|\n(?!\s*\n))*"|“[^”]*”|\b[a-z][\w+.-]*:\/\/[^\s<>]+/gi;
 
 /**
- * Where the words are that a problem names at its end, such as `not "the lock file and the"`: What is found is the
- * whole sentence there.
+ * The message of a rule in two: what to do, and what comes behind the colon, such as the reason or the word.
  *
- * @param {string} said @param {string} text @param {readonly [number, number]} range
- * @returns {readonly [number, number]}
+ * @param {string} message
  */
-function placeOf(said, text, range) {
-  const [, words = ''] = /not "([^"]+)"$/.exec(said) ?? [];
-  const pattern = words.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&').replace(/ /g, '\\s+');
-  const match = words ? new RegExp(pattern).exec(text.slice(...range)) : null;
+function split(message) {
+  const [, said = message, hint = ''] =
+    /^(write ['"] \(U\+\d+\), not .|(?:"[^"]*"|[^":])+): ([\s\S]+)$/.exec(message) ?? [];
 
-  return match ? [range[0] + match.index, range[0] + match.index + match[0].length] : range;
+  return { said, hint };
 }
+
+/**
+ * The language that the house style is told: None where the config leaves it open, since the rules tell it themselves.
+ *
+ * @param {Text} file @param {boolean | undefined} english What the config says of the file.
+ */
+const languageOf = ({ path, text }, english) =>
+  english === undefined
+    ? undefined
+    : english
+      ? 'en'
+      : /(?:^|[./_-])tr(?:[-_][a-z]{2,4})?(?=\.\w+$|\/)/i.test(path) || /[ğışİ]/.test(text)
+        ? 'tr'
+        : 'other';
 
 /**
  * A check a project writes in its config.
@@ -181,7 +192,11 @@ function ownCheck(name, pattern, { message, replace }) {
 /** The project's checks, by name. @param {ReturnType<typeof textSettings>} settings @returns {Promise<Record<string, Check>>} */
 async function checksOf({ solo, style, checks: own = {} }) {
   const { BASIC, STRICT } = await import('./text-checks.js');
-  const known = { ...BASIC, ...STRICT };
+  /** @type {Record<string, Check>} */
+  const known = {
+    ...BASIC,
+    ...Object.fromEntries(Object.entries(STRICT).map(([name, house]) => [name, { house }])),
+  };
   /** @type {Record<string, Check>} */
   const checks = !solo ? {} : style === 'strict' ? { ...known } : { ...BASIC };
 
@@ -227,9 +242,14 @@ export async function checkTexts(config, files) {
   const all = [];
 
   for (const { path, text, lines } of files) {
-    const english = isChosen ? isChosen(path) : typeof chosen === 'boolean' ? chosen : isEnglish({ path, text });
+    const said = isChosen ? isChosen(path) : typeof chosen === 'boolean' ? chosen : undefined;
+    const english = said ?? isEnglish({ path, text });
     const mine = Object.fromEntries(Object.entries(checks).filter(([, check]) => english || !check.english));
-    const messages = await lint({ path: resolve(path), extension: extname(path), text }, mine, settings.rc);
+    const messages = await lint(
+      { path: resolve(path), extension: extname(path), text, language: languageOf({ path, text }, said) },
+      mine,
+      settings.rc,
+    );
     const kept = [...text.matchAll(EXACT)].map(({ index, 0: { length } }) => [index, index + length]);
     const rows = text.split('\n');
     const order = Object.keys(mine);
@@ -257,15 +277,21 @@ export async function checkTexts(config, files) {
       const check = mine[name];
       const found = text.slice(...message.range).replace(/\s+/g, ' ');
       const right = check.write?.(found);
-      const said =
-        right === undefined ? check.say?.(found) : right === found ? null : `write "${right}", not "${found}"`;
+      const { said, hint } = check.house
+        ? split(message.message)
+        : {
+            said:
+              right === undefined ? check.say?.(found) : right === found ? null : `write "${right}", not "${found}"`,
+            hint: check.hint ?? '',
+          };
 
       if (!said) {
         continue;
       }
 
-      const range = right === undefined ? placeOf(said, text, message.range) : message.range;
+      const { range } = message;
       const [from, to] = range;
+      const fix = check.house ? message.fix : right === undefined ? undefined : { range, text: right };
       const line = text.slice(0, from).split('\n').length;
       const last = line + text.slice(from, to).split('\n').length - 1;
       const overlaps = (/** @type {readonly number[]} */ [start, end]) => start < to && from < end;
@@ -286,9 +312,9 @@ export async function checkTexts(config, files) {
         line,
         name,
         text: `${said} in ${path}:${line}`,
-        hint: check.hint ?? '',
-        stops: check.level !== 'warn',
-        ...(right === undefined ? {} : { fix: { range, text: right } }),
+        hint,
+        stops: check.house ? !message.warns : check.level !== 'warn',
+        ...(fix ? { fix } : {}),
       });
     }
 
