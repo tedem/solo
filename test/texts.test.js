@@ -318,6 +318,26 @@ test('texts: The house style reads other languages too', () => {
   assert.match(solo('text', 'README.de.md').output, /text: ok/);
 });
 
+test('texts: Azerbaijani is not taken for Turkish, whose letters it shares', () => {
+  const text = 'Oyunun özündə problem yoxdur: qopan şey Steam klienti ilə serverlər arasındakı əlaqədir.\n';
+
+  for (const english of ['', ', english: false', ", english: ['en/**']"]) {
+    config(`{ text: { style: 'strict'${english} } }`);
+    write('page.az.md', text);
+    const azerbaijani = solo('text', 'page.az.md');
+    assert.equal(azerbaijani.status, 0);
+    assert.doesNotMatch(azerbaijani.output, /warning/, `not with "${english}"`);
+
+    // The marks are the same in every language.
+    write('page.az.md', text.replace('Steam', '“Steam”'));
+    assert.match(solo('text', 'page.az.md').output, /2 problems[^]*text: quotes/);
+
+    // A name from there doesn't make a Turkish text another one.
+    write('a.md', 'Sunucu Azərbaycan için de açık, hızlı ve ucuz.\nOyunda sorun yok: kopan şey bağlantıdır.\n');
+    assert.match(solo('text', 'a.md').output, /1 warning[^]*:2\s+text: capitalAfterColon/);
+  }
+});
+
 test('check looks at the texts of the commits, as they are in the end', () => {
   begin();
   write('.git/info/exclude', 'node_modules\n');

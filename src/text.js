@@ -159,16 +159,31 @@ function split(message) {
 }
 
 /**
+ * Whether a text is in Azerbaijani, which has the letters that tell Turkish from others, and "ə" in many of its words
+ * besides. One word with it, such as a name, says nothing.
+ *
+ * @param {string} text
+ */
+function isAzerbaijani(text) {
+  const words = text.match(/\p{L}+/gu) ?? [];
+
+  return words.filter((word) => /ə/i.test(word)).length > words.length * 0.1;
+}
+
+/**
  * The language that the house style is told: None where the config leaves it open, since the rules tell it themselves.
+ * Only Azerbaijani is always told, which they take for Turkish.
  *
  * @param {Text} file @param {boolean | undefined} english What the config says of the file.
  */
 const languageOf = ({ path, text }, english) =>
   english === undefined
-    ? undefined
+    ? isAzerbaijani(text)
+      ? 'other'
+      : undefined
     : english
       ? 'en'
-      : /(?:^|[./_-])tr(?:[-_][a-z]{2,4})?(?=\.\w+$|\/)/i.test(path) || /[ğışİ]/.test(text)
+      : /(?:^|[./_-])tr(?:[-_][a-z]{2,4})?(?=\.\w+$|\/)/i.test(path) || (/[ğışİ]/.test(text) && !isAzerbaijani(text))
         ? 'tr'
         : 'other';
 
