@@ -20,7 +20,7 @@ npm install
 
 The hooks run `bin/solo.js` from the working tree, so each commit is checked by the code as it is now. When that code doesn't run at all, neither do the hooks: Commit the repair with `git commit --no-verify`.
 
-- `npm test`: the tests, with Node's own test runner. They run Solo in throwaway repositories, as a person would.
+- `npm test`: the tests, with Node's own test runner. They run Solo in throwaway repositories, as a person would. The files run at the same time, so a new test goes in the file of its subject.
 - `npm run check`: the formatting and the linter; `npm run check:fix` corrects what it can.
 - `npm run types:check`: the type check of the JSDoc in `src/` and the types in `types/`.
 
@@ -62,7 +62,13 @@ src/
 vite.config.js             The formatting and the linter, for `vp check`
 templates/solo.config.js   What `solo init` fits to a project and puts there; the one at the top is for this repository only
 types/index.d.ts           The types of `solo.config.js`
-test/solo.test.js          The tests
+test/
+  repository.js            The throwaway repository of each test, and what the tests do there
+  setup.test.js            How Solo comes into a project, and what it prints there
+  messages.test.js         Commit messages
+  commits.test.js          The other checks before a commit, and `solo check`
+  pushes.test.js           Pushes, version tags, and `solo release`
+  texts.test.js            The checks of texts
 .github/assets/            The social preview
 ```
 
@@ -79,7 +85,7 @@ test/solo.test.js          The tests
 Solo checks its own commits with the `strict` style. `solo.config.js` tells `type-fits-files` where this repository keeps its files. To check a message before staging, name the files of the commit:
 
 ```bash
-echo "fix: keep colors in hook output" | COMMIT_FILES="src/output.js test/solo.test.js" node bin/solo.js commit-msg
+echo "fix: keep colors in hook output" | COMMIT_FILES="src/output.js test/setup.test.js" node bin/solo.js commit-msg
 ```
 
 A verb the rules don't know is added in `solo.config.js` (`subject-starts-with-verb`, `add`) in the commit that first needs it.
