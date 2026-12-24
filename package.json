@@ -52,6 +52,7 @@
     "@commitlint/config-conventional": "^21.3.0",
     "@commitlint/types": "^21.3.0",
     "@tedem/commitlint-plugin-radar": "^0.3.0",
+    "@tedem/textlint-rule-preset-radar": "^0.1.0",
     "@textlint-rule/textlint-rule-pattern": "^2.0.3",
     "@textlint/config-loader": "^16.2.0",
     "@textlint/kernel": "^16.2.0",
