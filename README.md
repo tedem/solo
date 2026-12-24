@@ -4,7 +4,7 @@
 
 [![Node.js](https://img.shields.io/badge/Node.js-22.22.1+-5fa04e?logo=nodedotjs&logoColor=fff)](https://nodejs.org/)
 [![commitlint](https://img.shields.io/badge/commitlint-21.x-d99a00?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNNCA0aDE2djEySDEwbC02IDV6TTkgMTBsMiAyIDQtNCIvPjwvc3ZnPg%3D%3D)](https://commitlint.js.org/)
-[![commitlint-plugin-radar](https://img.shields.io/badge/commitlint--plugin--radar-0.2.x-248a3d)](https://github.com/tedem/commitlint-plugin-radar)
+[![commitlint-plugin-radar](https://img.shields.io/badge/commitlint--plugin--radar-0.3.x-248a3d)](https://github.com/tedem/commitlint-plugin-radar)
 [![lint-staged](https://img.shields.io/badge/lint--staged-17.x-e8590c?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNOCAzaDhsNCA0djEwSDh6TTQgOHYxM2gxMSIvPjwvc3ZnPg%3D%3D)](https://github.com/lint-staged/lint-staged)
 [![License](https://img.shields.io/badge/License-MIT-155dfc?logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJNMTIgM3YxOE03IDIxaDEwTTQgN2gxNk00IDdsLTIgN2g1ek0yMCA3bC0zIDdoNXoiLz48L3N2Zz4%3D)](LICENSE)
 
