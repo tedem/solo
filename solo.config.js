@@ -49,4 +49,6 @@ export default defineConfig({
   },
   // Before each push.
   prePush: ['npm run check', 'npm run types:check', 'npm test'],
+  // What passed for a commit doesn't run again for it.
+  remember: true,
 });
