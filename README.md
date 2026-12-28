@@ -29,6 +29,15 @@ Only these two go to the repository. Each `npm install` runs the script, which w
 - `.solo/_/`, the hooks
 - `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md`, what [AI agents](#ai-agents) read, unless you take `agents` out of the settings
 
+To update Solo, install the new version, and then run the script yourself, since npm doesn't run it on an install that names a package:
+
+```bash
+npm install --save-dev @tedem/solo@latest
+npm run prepare
+```
+
+The hooks and the text for AI agents are then those of the new version.
+
 It needs Node.js 22.22.1 or newer, and `solo.config.js` beside `package.json` at the top of the repository.
 
 ## Configure

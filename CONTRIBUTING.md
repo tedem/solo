@@ -29,6 +29,7 @@ To try a change in another project before a release, pack it and install the fil
 ```bash
 npm pack
 npm install --save-dev ../solo/tedem-solo-0.1.0.tgz  # in the other project
+npm run prepare
 ```
 
 ## Project structure
