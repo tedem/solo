@@ -52,7 +52,7 @@ src/
   release.js               `solo release`, and the check of version tags
   agents.js                `solo agents`: what AI agents read before a commit message or a text
   agent-hooks.js           The settings that have AI agents ask `bin/guard.js`
-  guard.js                 Whether a command commits, pushes, or skips the hooks, and in which folder
+  guard.js                 Whether a command commits, pushes, turns signing off, or skips the hooks, and in which folder
   reading.js               The rules a project links to, and whether Claude Code read them all, from its transcript
   shown.js                 Whether another agent read them all, from what its tools showed
   history.js               Whether the commits of a push leave a clean history

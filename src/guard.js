@@ -1,5 +1,5 @@
-// What a command of an AI agent does: whether it skips the hooks, pushes, or commits, and in which folder.
-// `bin/guard.js` asks before the agent runs it.
+// What a command of an AI agent does: whether it skips the hooks, turns signing off, pushes, or commits, and in which
+// folder. `bin/guard.js` asks before the agent runs it.
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 
@@ -33,6 +33,10 @@ const LONG_VALUES =
   /^--(?:author|cleanup|date|exec|file|fixup|message|onto|pathspec-from-file|push-option|re(?:edit|use)-message|repo|squash|strategy(?:-option)?|template|trailer)$/;
 
 const HOOKS_PATH = /core\.hookspath/i;
+
+/** The settings that sign, and the values that turn them off. */
+const SIGNING = /^(?:commit|tag)\.gpgsign$/i;
+const OFF = /^(?:false|no|off|0|)$/i;
 
 /**
  * The commands in a line of shell, as words without their quotes. Text given to a command, such as a message that
@@ -137,18 +141,60 @@ function skips(command, args) {
   return false;
 }
 
-/** What to look for in a line of shell. @typedef {'skip' | 'push' | 'commit'} Look */
+/** What to look for in a line of shell. @typedef {'skip' | 'unsign' | 'push' | 'commit'} Look */
 
 /**
- * What a `git` command skips the hooks with, or its name when that is what to look for; else an empty string.
+ * What turns signing off in a `git` command, or an empty string.
+ *
+ * @param {string[]} settings Those given with `-c`. @param {string} command @param {string[]} args
+ */
+function unsigns(settings, command, args) {
+  const given = settings.find((one) => {
+    const [key, value] = one.split('=');
+
+    return SIGNING.test(key) && value !== undefined && OFF.test(value);
+  });
+
+  if (given) {
+    return given;
+  }
+
+  if (command === 'config') {
+    const key = args.findIndex((arg) => SIGNING.test(arg));
+    const value = args[key + 1];
+    const removes = args.some((arg) => /^(?:--unset(?:-all)?|unset)$/.test(arg));
+
+    return key >= 0 && (removes || (value !== undefined && OFF.test(value))) ? args[key] : '';
+  }
+
+  const end = args.indexOf('--');
+
+  // Git takes a long option by its first letters too.
+  return (
+    (end < 0 ? args : args.slice(0, end)).find(
+      (arg) => /^--no-(?:g|si)/.test(arg) && ['--no-gpg-sign', '--no-sign'].some((option) => option.startsWith(arg)),
+    ) ?? ''
+  );
+}
+
+/**
+ * What a `git` command skips the hooks or turns signing off with, or its name when that is what to look for; else an
+ * empty string.
  *
  * @param {string[]} args @param {Look} look
  */
 function foundInGit(args, look) {
+  /** @type {string[]} */
+  const settings = [];
   let index = 0;
 
   for (; args[index]?.startsWith('-'); index += 1) {
-    const value = GIT_VALUES.has(args[index]) ? args[(index += 1)] : args[index];
+    const option = args[index];
+    const value = GIT_VALUES.has(option) ? args[(index += 1)] : option;
+
+    if (option === '-c') {
+      settings.push(value ?? '');
+    }
 
     if (look === 'skip' && HOOKS_PATH.test(value ?? '')) {
       return 'core.hooksPath';
@@ -156,6 +202,10 @@ function foundInGit(args, look) {
   }
 
   const [command = '', ...rest] = args.slice(index);
+
+  if (look === 'unsign') {
+    return unsigns(settings, command, rest);
+  }
 
   if (look !== 'skip') {
     return command === look ? command : '';
@@ -275,6 +325,9 @@ export function foldersOf(line, look, cwd) {
 
 /** What a line of shell skips the hooks with, or an empty string. @param {string} line */
 export const skipsHooks = (line) => foundIn(line, 'skip');
+
+/** What a line of shell turns signing off with, or an empty string. @param {string} line */
+export const turnsSigningOff = (line) => foundIn(line, 'unsign');
 
 /** Whether a line of shell pushes. @param {string} line */
 export const pushes = (line) => foundIn(line, 'push') !== '';

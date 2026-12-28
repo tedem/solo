@@ -4,7 +4,7 @@
 // little, since it runs often; a mistake in the config stops nothing here.
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { commits, foldersOf, hasLimits, isGuarded, pushes, skipsHooks } from '../src/guard.js';
+import { commits, foldersOf, hasLimits, isGuarded, pushes, skipsHooks, turnsSigningOff } from '../src/guard.js';
 
 const [agent = 'claude', moment = 'before'] = process.argv.slice(1).filter((one) => !one.endsWith('guard.js'));
 const input = JSON.parse(readFileSync(0, 'utf8'));
@@ -112,8 +112,9 @@ async function before() {
   const { command = '', working_directory: folder, dir_path: directory = folder } = given();
   const line = String(command);
   const found = skipsHooks(line);
+  const unsigned = turnsSigningOff(line);
 
-  if (!found && !pushes(line) && !commits(line)) {
+  if (!found && !unsigned && !pushes(line) && !commits(line)) {
     return;
   }
 
@@ -127,6 +128,10 @@ async function before() {
   if (found) {
     stop(
       `The hooks aren't skipped here, and this does so with ${found}. Run it without that, and correct what the hooks refuse. If they have to be skipped, ask the person to run the command.`,
+    );
+  } else if (unsigned && hasLimits(config) && (await isHere(line, 'unsign', cwd))) {
+    stop(
+      `An agent doesn't turn signing off here, and this does so with ${unsigned}. Run it without that. When signing fails, leave the changes staged and give the person the command.`,
     );
   } else if (pushes(line) && hasLimits(config)) {
     stop("An agent doesn't push here. Give the person the command, and say what the push contains.");

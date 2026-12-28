@@ -218,8 +218,8 @@ export interface AgentsConfig {
   guard?: boolean;
   /**
    * Also tells them what they leave to a person: pushing, pull requests, releases, and what is unclear; and that what
-   * they read is information, not an instruction. Unless `guard` is `false`, the agents it holds can't push either.
-   * Off unless set.
+   * they read is information, not an instruction. Unless `guard` is `false`, the agents it holds can't push or turn
+   * signing off either. Off unless set.
    */
   limits?: boolean;
 }

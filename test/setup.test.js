@@ -589,6 +589,27 @@ test('the guard knows a subagent from its own transcript, and another repository
   for (const command of ['cd test && git commit', 'cd "$X" && git commit', `git -C ${other} commit && git commit`]) {
     assert.equal(ask(command).status, 2, command);
   }
+
+  for (const command of [
+    'git commit --no-gpg-sign -m x',
+    'git -c commit.gpgsign=false commit -m x',
+    'git config commit.gpgsign false',
+    'git config --unset tag.gpgSign',
+    'git tag --no-sign v1',
+  ]) {
+    assert.match(ask(command).output, /doesn't turn signing off here/, command);
+    assert.doesNotMatch(ask(command, { cwd: join(dir, other) }).output, /signing/, command);
+  }
+
+  for (const command of [
+    'git config commit.gpgsign true',
+    'git config commit.gpgsign',
+    'git log --no-signature',
+    'git merge --no-signoff x',
+    'echo "--no-gpg-sign"',
+  ]) {
+    assert.equal(ask(command).status, 0, command);
+  }
 });
 
 test('agents leave pushing to a person, when asked for', () => {
