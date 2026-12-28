@@ -27,7 +27,7 @@ npx solo init
 Only these two go to the repository. Each `npm install` runs the script, which writes the rest on that computer, where Git leaves it out:
 
 - `.solo/_/`, the hooks
-- `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md`, what [AI agents](#ai-agents) read, unless you take `agents` out of the settings
+- `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md`, what [AI agents](#ai-agents) read, unless you take `agents` out of the settings or [name the agents you use](#choose-your-agents)
 - hooks that [hold Claude Code, Codex, Gemini CLI, Copilot CLI, and Cursor to the rules](#hold-agents-to-the-rules), unless you set `guard: false`
 
 To update Solo, install the new version, and then run the script yourself, since npm doesn't run it on an install that names a package:
@@ -395,6 +395,16 @@ agents: {
 ```
 
 An agent may still not follow a text. The hooks check every message, whoever writes it, and [the most common agents have to read the rules first](#hold-agents-to-the-rules).
+
+### Choose your agents
+
+Solo writes the files of all the agents it knows. Name the one you use, or several, and only theirs come:
+
+```js
+agents: { use: ['claude'] }, // or ['claude', 'codex'], or 'all'
+```
+
+The names are `claude`, `codex`, `gemini`, `copilot`, and `cursor`. With `claude` alone, the text is in `CLAUDE.md`, and the hook in `.claude/settings.local.json`. After a change, `npx solo agents` adds what is missing and takes out what Solo wrote for the others. A file that is in the repository stays as it is. When your `CLAUDE.md` or `GEMINI.md` imports `AGENTS.md` itself, the text stays there. For an agent that isn't in the list, name its file in `files`.
 
 ### Leave pushing to a person
 

@@ -190,14 +190,16 @@ export interface TagsConfig {
 }
 
 export interface AgentsConfig {
+  /** The agents you use, one or more: Only these get the text and are held to the rules. `'all'` unless set. */
+  use?: 'all' | ('claude' | 'codex' | 'gemini' | 'copilot' | 'cursor')[];
   /**
    * The file with the rules, which agents read before each message and, with `text`, before each text.
    * `CONTRIBUTING.md` unless set.
    */
   guide?: string;
   /**
-   * The files to write: The first has the text, the others import it. `AGENTS.md`, `CLAUDE.md`,
-   * and `GEMINI.md` unless set.
+   * The files to write: The first has the text, the others import it. Unless set, those that the agents in `use`
+   * read: `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` for all of them.
    */
   files?: string[];
   /**

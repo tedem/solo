@@ -355,6 +355,47 @@ test('agents are told to read the rules, in the files each of them reads', () =>
   assert.doesNotMatch(run(process.execPath, [BIN, 'commit-msg'], 'Added\n').output, /The rules are in/);
 });
 
+test('only the agents in use get their files', () => {
+  const FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'];
+  const SETTINGS = ['.claude/settings.local.json', '.codex', '.gemini', '.github', '.cursor'];
+  const there = () => [...FILES, ...SETTINGS].filter((file) => existsSync(join(dir, file)));
+  write('CONTRIBUTING.md', 'Rules\n');
+  config('{ agents: true }');
+  solo('install');
+  assert.equal(there().length, 8, 'all of them unless named');
+
+  config("{ agents: { use: ['claude'] } }");
+  solo('install');
+  assert.deepEqual(there(), ['CLAUDE.md', '.claude/settings.local.json']);
+  assert.match(read('CLAUDE.md'), /Read `CONTRIBUTING\.md` first/);
+  assert.match(read('.git/info/exclude'), /start\n\/CLAUDE\.md\n\/\.claude\/settings\.local\.json\n# solo/);
+
+  config("{ agents: { use: ['codex', 'gemini'] } }");
+  write('CLAUDE.md', `Mine\n\n${read('CLAUDE.md')}`);
+  solo('install');
+  assert.deepEqual(there(), [...FILES, '.codex', '.gemini']);
+  assert.equal(read('CLAUDE.md'), 'Mine\n', 'the rest stays');
+  assert.match(read('GEMINI.md'), /\n@AGENTS\.md\n/);
+
+  config("{ agents: { use: 'all' } }");
+  solo('install');
+  assert.equal(there().length, 8);
+
+  // The project's own import needs the file it names.
+  write('CLAUDE.md', '@AGENTS.md\n');
+  config("{ agents: { use: ['claude'] } }");
+  solo('install');
+  assert.deepEqual(there(), ['AGENTS.md', 'CLAUDE.md', '.claude/settings.local.json']);
+  assert.equal(read('CLAUDE.md'), '@AGENTS.md\n');
+
+  for (const use of ["['chatgpt']", '[]', "'claude'"]) {
+    config(`{ agents: { use: ${use} } }`);
+    const { status, output } = solo('agents');
+    assert.equal(status, 1, use);
+    assert.match(output, /agents\.use in solo\.config\.js takes 'all', or a list with one or more of:\s+claude, codex/);
+  }
+});
+
 test('agents say what they read and checked, and read texts themselves too', () => {
   write('CONTRIBUTING.md', 'Rules\n');
   config('{ agents: true }');

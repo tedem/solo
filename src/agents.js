@@ -1,8 +1,8 @@
 // `solo agents`: tells AI agents how commit messages and texts are written here. AGENTS.md has the text,
 // which most agents read; the files of the others point to it.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { writeGuards } from './agent-hooks.js';
+import { readByAgents, writeGuards } from './agent-hooks.js';
 import { foundConfig, isStrict } from './config.js';
 import { askGit } from './git.js';
 import { hasLimits, isGuarded } from './guard.js';
@@ -33,12 +33,57 @@ const LEFT_OUT = /# solo agents:start\n[\s\S]*?# solo agents:end\n/;
 /** @param {import('../types/index.js').SoloConfig} config */
 const settingsOf = ({ agents }) => ({
   guide: 'CONTRIBUTING.md',
-  files: FILES,
+  files: /** @type {string[] | undefined} */ (undefined),
   command: 'npx solo',
   text: '',
   commit: false,
   ...(typeof agents === 'object' ? agents : {}),
 });
+
+/** Whether a file imports another by a line that isn't Solo's. @param {string} file @param {string} other */
+const imports = (file, other) =>
+  existsSync(file) &&
+  readFileSync(file, 'utf8')
+    .replace(BLOCK, '')
+    .split(/\r?\n/)
+    .some((line) => line.trim() === `@${other}`);
+
+/** The files for the agents in use. @param {import('../types/index.js').SoloConfig} config */
+function filesFor(config) {
+  const read = readByAgents(config);
+
+  // The text stays where a file of the project looks for it.
+  if ([...read].some((file) => imports(file, FILES[0]))) {
+    read.add(FILES[0]);
+  }
+
+  return FILES.filter((file) => read.has(file));
+}
+
+/**
+ * Takes the text out of the files that no agent in use reads. The rest of a file stays, and so does one that is in the
+ * repository.
+ *
+ * @param {string[]} files
+ */
+const takeOut = (files) =>
+  files.flatMap((file) => {
+    const before = existsSync(file) ? readFileSync(file, 'utf8') : '';
+
+    if (!BLOCK.test(before) || isTracked(file)) {
+      return [];
+    }
+
+    const rest = before.replace(BLOCK, '').trim();
+
+    if (rest === '') {
+      rmSync(file);
+    } else {
+      writeFileSync(file, `${rest}\n`);
+    }
+
+    return [{ file, done: 'text taken out' }];
+  });
 
 /** The file with the rules, when agents are to follow it and it is there. @param {import('../types/index.js').SoloConfig} config */
 export function guideOf(config) {
@@ -145,7 +190,8 @@ function leaveOut(files) {
  * @returns {{ file: string, done: string }[]}
  */
 export function writeAgents(config, unasked = false) {
-  const { files, commit } = settingsOf(config);
+  const { files: named, commit } = settingsOf(config);
+  const files = named ?? filesFor(config);
   const [main, ...others] = files;
 
   if (!main) {
@@ -190,5 +236,7 @@ export function writeAgents(config, unasked = false) {
     return { file, done: before === '' ? 'added' : 'updated' };
   });
 
-  return [...written, ...guards.map(({ file, done }) => ({ file, done }))];
+  const unused = named ? [] : takeOut(FILES.filter((file) => !files.includes(file)));
+
+  return [...written, ...unused, ...guards.map(({ file, done }) => ({ file, done }))];
 }

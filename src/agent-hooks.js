@@ -2,6 +2,7 @@
 // its own for this.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { foundConfig } from './config.js';
 import { askGit } from './git.js';
 import { isGuarded } from './guard.js';
 
@@ -12,6 +13,7 @@ import { isGuarded } from './guard.js';
  * @typedef {{ command?: string, args?: string[], hooks?: Handler[] }} Handler
  *
  * @typedef {object} Agent
+ * @property {string} reads The file it reads the text from.
  * @property {string} file Its settings.
  * @property {boolean} [flat] Whether an event lists its commands, without groups.
  * @property {Partial<Record<Moment, Hook>>} hooks
@@ -20,8 +22,13 @@ import { isGuarded } from './guard.js';
 /** @type {Record<string, Agent>} */
 const AGENTS = {
   // Its transcript says what it read, so one hook is enough.
-  claude: { file: '.claude/settings.local.json', hooks: { before: { event: 'PreToolUse', matcher: 'Bash' } } },
+  claude: {
+    reads: 'CLAUDE.md',
+    file: '.claude/settings.local.json',
+    hooks: { before: { event: 'PreToolUse', matcher: 'Bash' } },
+  },
   codex: {
+    reads: 'AGENTS.md',
     file: '.codex/hooks.json',
     hooks: {
       before: { event: 'PreToolUse', matcher: 'Bash' },
@@ -31,6 +38,7 @@ const AGENTS = {
     },
   },
   gemini: {
+    reads: 'GEMINI.md',
     file: '.gemini/settings.json',
     hooks: {
       before: { event: 'BeforeTool', matcher: 'run_shell_command' },
@@ -40,6 +48,7 @@ const AGENTS = {
     },
   },
   copilot: {
+    reads: 'AGENTS.md',
     file: '.github/hooks/solo.json',
     flat: true,
     hooks: {
@@ -50,6 +59,7 @@ const AGENTS = {
     },
   },
   cursor: {
+    reads: 'AGENTS.md',
     file: '.cursor/hooks.json',
     flat: true,
     hooks: {
@@ -60,6 +70,31 @@ const AGENTS = {
     },
   },
 };
+
+/**
+ * The names of the agents the project uses: all of them, unless it says which.
+ *
+ * @param {import('../types/index.js').SoloConfig} config
+ */
+function inUse({ agents }) {
+  const names = Object.keys(AGENTS);
+  const use = typeof agents === 'object' ? agents.use : undefined;
+
+  if (use === undefined || use === 'all') {
+    return names;
+  }
+
+  const unknown = Array.isArray(use) ? use.find((name) => !names.includes(name)) : use;
+
+  if (unknown !== undefined || use.length === 0) {
+    throw new Error(`agents.use in ${foundConfig()} takes 'all', or a list with one or more of: ${names.join(', ')}`);
+  }
+
+  return use;
+}
+
+/** The files the agents in use read. @param {import('../types/index.js').SoloConfig} config */
+export const readByAgents = (config) => new Set(inUse(config).map((name) => AGENTS[name].reads));
 
 /** Solo's own repository has no installed copy to run. */
 function guardModule() {
@@ -183,6 +218,13 @@ function writeOne(name, agent, on) {
   return { file, done: on ? (before ? 'updated' : 'added') : 'guard taken out', own };
 }
 
-/** Adds the guard to the settings of each agent, or takes it out when it is off. @param {import('../types/index.js').SoloConfig} config */
-export const writeGuards = (config) =>
-  Object.entries(AGENTS).flatMap(([name, agent]) => writeOne(name, agent, isGuarded(config)) ?? []);
+/**
+ * Adds the guard to the settings of each agent in use, or takes it out when it is off.
+ *
+ * @param {import('../types/index.js').SoloConfig} config
+ */
+export function writeGuards(config) {
+  const used = isGuarded(config) ? inUse(config) : [];
+
+  return Object.entries(AGENTS).flatMap(([name, agent]) => writeOne(name, agent, used.includes(name)) ?? []);
+}
