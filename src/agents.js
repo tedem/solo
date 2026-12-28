@@ -2,9 +2,10 @@
 // which most agents read; the files of the others point to it.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { writeGuards } from './agent-hooks.js';
 import { foundConfig, isStrict } from './config.js';
 import { askGit } from './git.js';
-import { GUARD_FILE, hasLimits, isGuarded, writeGuard } from './guard.js';
+import { hasLimits, isGuarded } from './guard.js';
 
 /** Where the text goes. The first has it, the rest import it. */
 const FILES = ['AGENTS.md', 'CLAUDE.md', 'GEMINI.md'];
@@ -151,8 +152,12 @@ export function writeAgents(config, unasked = false) {
     throw new Error('agents.files names no file');
   }
 
-  // The settings of Claude Code are for this computer, whatever is shared.
-  const own = [...(commit ? [] : files), ...(isGuarded(config) ? [GUARD_FILE] : [])];
+  // The settings of the agents are for this computer, whatever is shared.
+  const guards = writeGuards(config);
+  const own = [
+    ...(commit ? [] : files),
+    ...(isGuarded(config) ? guards.filter((one) => one.own).map(({ file }) => file) : []),
+  ];
   leaveOut(own.filter((file) => !isTracked(file)));
 
   const written = [main, ...others].map((file) => {
@@ -185,5 +190,5 @@ export function writeAgents(config, unasked = false) {
     return { file, done: before === '' ? 'added' : 'updated' };
   });
 
-  return [...written, ...writeGuard(config)];
+  return [...written, ...guards.map(({ file, done }) => ({ file, done }))];
 }

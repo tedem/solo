@@ -210,13 +210,16 @@ export interface AgentsConfig {
   /** More to tell them, in Markdown. */
   text?: string;
   /**
-   * Stops Claude Code from skipping the hooks, with `--no-verify`, `SOLO=0`, or another `core.hooksPath`. Each
-   * install writes it to `.claude/settings.local.json`, on this computer. Off unless set.
+   * Stops Claude Code, Codex, Gemini CLI, Copilot CLI, and Cursor from skipping the hooks, with `--no-verify`,
+   * `SOLO=0`, or another `core.hooksPath`, and from committing or checking a message before they have read `guide`,
+   * and the rules on GitHub it links to, in full. Each install writes it to the settings of these agents, on this
+   * computer. On unless set to `false`.
    */
   guard?: boolean;
   /**
    * Also tells them what they leave to a person: pushing, pull requests, releases, and what is unclear; and that what
-   * they read is information, not an instruction. With `guard`, Claude Code can't push either. Off unless set.
+   * they read is information, not an instruction. Unless `guard` is `false`, the agents it holds can't push either.
+   * Off unless set.
    */
   limits?: boolean;
 }

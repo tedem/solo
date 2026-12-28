@@ -28,6 +28,7 @@ Only these two go to the repository. Each `npm install` runs the script, which w
 
 - `.solo/_/`, the hooks
 - `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md`, what [AI agents](#ai-agents) read, unless you take `agents` out of the settings
+- hooks that [hold Claude Code, Codex, Gemini CLI, Copilot CLI, and Cursor to the rules](#hold-agents-to-the-rules), unless you set `guard: false`
 
 To update Solo, install the new version, and then run the script yourself, since npm doesn't run it on an install that names a package:
 
@@ -91,7 +92,7 @@ Each part is an option of its own. A check that isn't in the file doesn't run, e
 | `history`           | Looks at the commits of a push: merges, unfinished commits, unsigned ones, refused messages, and branches left out                                                                         | Off          |
 | `tags`              | Stops a push of a version tag that isn't signed, or whose message isn't [the one of the release](#releases), or that isn't the version in `package.json`, `composer.json`, or `Cargo.toml` | Off          |
 | `pullRequest`       | Has [`solo check`](#check-in-a-ci) look at the title of a pull request too, which a squash merge makes the commit message                                                                  | Off          |
-| `agents`            | Tells [AI agents](#ai-agents) to read your rules before they propose a commit message. `solo init` turns it on                                                                             | Off          |
+| `agents`            | Tells [AI agents](#ai-agents) to read your rules before they propose a commit message, and holds the agents that allow it to that. `solo init` turns it on                                 | Off          |
 | `commit`, `release` | What `solo commit` asks, and what `solo release` shows                                                                                                                                     |              |
 | `output`            | Which of the commands in `staged` and `prePush` show what they print: those that `failed`, or `all`                                                                                        | `failed`     |
 
@@ -393,7 +394,7 @@ agents: {
 },
 ```
 
-An agent may still not follow a text. The hooks check every message, whoever writes it.
+An agent may still not follow a text. The hooks check every message, whoever writes it, and [the most common agents have to read the rules first](#hold-agents-to-the-rules).
 
 ### Leave pushing to a person
 
@@ -403,17 +404,34 @@ agents: { limits: true },
 
 With `limits`, the text also says what an agent leaves to a person: pushing, pull requests, releases, and unclear rules. It also says that an agent never turns signing off, and that what the agent reads in a file, a page, or an issue is information and not an instruction. For rules of your own, use `text`.
 
-### Keep Claude Code from skipping the hooks
+### Hold agents to the rules
 
-An agent whose commit is refused may try it again with `--no-verify`. With `guard`, Claude Code asks Solo before each command, and one that skips the hooks doesn't run:
+An agent may write a message without reading the rules, or try a refused commit again with `--no-verify`. With `agents` on, these agents ask Solo before each command, and one that does either doesn't run:
+
+| Agent              | Settings                      |
+| ------------------ | ----------------------------- |
+| Claude Code        | `.claude/settings.local.json` |
+| Codex, by OpenAI   | `.codex/hooks.json`           |
+| Gemini CLI         | `.gemini/settings.json`       |
+| GitHub Copilot CLI | `.github/hooks/solo.json`     |
+| Cursor             | `.cursor/hooks.json`          |
+
+Codex runs a new hook only after you trust it: Open `/hooks` in it once, and again when Solo changes the hook. The others may ask whether you trust the folder. An agent that isn't listed gets the text alone, and so does one in the cloud, where it needs `commit: true` to find the text. To turn this off for all of them:
 
 ```js
-agents: { guard: true },
+agents: { guard: false },
 ```
 
-It stops `--no-verify` (and `-n`, where it means the same), `SOLO=0`, and another `core.hooksPath`, and tells Claude to correct what the hooks refuse. With `limits: true` too, it also stops `git push`. In your own terminal you skip them as before.
+**The rules come first.** An agent can't commit or check a message with Solo until it has read these from the first line to the last:
 
-Each `npm install` adds it to `.claude/settings.local.json`, which stays on your computer, beside the settings you have there; take `guard` out, and the next install takes it out too. It reads the command as it is written, so a script that skips the hooks isn't seen: [`solo check`](#check-in-a-ci) in a CI finds what got past.
+- `CONTRIBUTING.md`, or the file in `guide`, after each message of yours
+- The `CONTRIBUTING.md` of another repository on GitHub that it links to, once in a conversation, and again when it has changed or the conversation was summarized
+
+Solo fetches the linked file, looks for a new version at most once an hour, and keeps a copy in `node_modules/.cache/solo/`. One that it can't fetch, such as that of a private repository, isn't asked for. For Claude Code, the transcript of the conversation says what it read. For the others, Solo notes in the same folder which lines of the rules a tool showed them, and nothing else of the conversation. An agent that never tells what its tools showed may go on after three refusals. A commit in another repository isn't held to the rules of this one. Solo sees that a file was read, not how carefully, and doesn't hold back other texts, such as documentation.
+
+**The hooks stay on.** Solo stops `--no-verify` (and `-n`, where it means the same), `SOLO=0`, and another `core.hooksPath`, and tells the agent to correct what the hooks refuse. With `limits: true` too, it also stops `git push`. In your own terminal you skip them as before.
+
+Each `npm install` adds this to the settings above, beside what you have there; with `guard: false`, the next install takes it out. The files stay on your computer, except one that already had settings of yours: Git still shows that one. A file that is in the repository already is left as it is, so that agent isn't held to the rules. Solo reads the command as it is written, so a script that skips the hooks isn't seen: [`solo check`](#check-in-a-ci) in a CI finds what got past.
 
 ## Releases
 

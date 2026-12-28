@@ -16,7 +16,7 @@ npm install
 - **commit-msg:** checks the message.
 - **pre-push:** stops a push that rewrites `main`, looks for merges, unfinished or unsigned commits, and refused messages, checks the name, the message, and the signature of a version tag, then runs the formatting and lint check, the type check, and the tests. Skip once with `git push --no-verify`.
 
-`npm install` writes the hooks to `.solo/_/`, and `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` for AI agents. None of them is in the repository.
+`npm install` writes the hooks to `.solo/_/`, `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` for AI agents, and the settings that have these agents ask Solo before each command, such as `.claude/settings.local.json`. None of them is in the repository.
 
 The hooks run `bin/solo.js` from the working tree, so each commit is checked by the code as it is now. When that code doesn't run at all, neither do the hooks: Commit the repair with `git commit --no-verify`.
 
@@ -36,7 +36,7 @@ npm run prepare
 
 ```text
 bin/solo.js                The `solo` command: picks the command and prints its errors
-bin/guard.js               What Claude Code asks before each command, with `agents.guard`
+bin/guard.js               What AI agents ask before each command, unless `agents.guard` is `false`
 src/
   commands.js              What each command does
   project.js               What `solo init` finds in a project: its code, its tests, and its commands
@@ -51,7 +51,10 @@ src/
   commit.js                `solo commit`: asks for the message step by step
   release.js               `solo release`, and the check of version tags
   agents.js                `solo agents`: what AI agents read before a commit message or a text
-  guard.js                 Whether a command skips the hooks, and the settings of Claude Code that ask
+  agent-hooks.js           The settings that have AI agents ask `bin/guard.js`
+  guard.js                 Whether a command commits, pushes, or skips the hooks, and in which folder
+  reading.js               The rules a project links to, and whether Claude Code read them all, from its transcript
+  shown.js                 Whether another agent read them all, from what its tools showed
   history.js               Whether the commits of a push leave a clean history
   push.js                  What a push brings: protected branches, and the commands for what changed
   passed.js                The commands of `prePush` that passed, for `remember`

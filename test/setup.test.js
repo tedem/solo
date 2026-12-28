@@ -435,7 +435,160 @@ test('the guard stops Claude Code from skipping the hooks', () => {
   }
 
   config('{ agents: true }');
-  assert.equal(ask('git commit --no-verify').status, 0, 'off unless set');
+  assert.equal(ask('git commit --no-verify').status, 2, 'on unless turned off');
+  config('{ agents: { limits: true } }');
+  assert.equal(ask('git commit --no-verify').status, 2, 'on with other settings');
+
+  for (const off of ['{ agents: { guard: false } }', '{ agents: false }', '{}']) {
+    config(off);
+    assert.equal(ask('git commit --no-verify').status, 0, off);
+  }
+});
+
+test('the guard has Claude Code read the rules before a commit message', () => {
+  const later = () => new Date(Date.now() + 5000).toISOString();
+  const copy = 'node_modules/.cache/solo/a-b-main-CONTRIBUTING.md';
+  let calls = 0;
+  const person = { type: 'user', message: { content: 'go' } };
+  /** @param {string} name @param {object} input @param {object} [toolUseResult] @param {object} [more] */
+  const call = (name, input, toolUseResult = {}, more = {}) => {
+    const id = `t${(calls += 1)}`;
+    return [
+      { type: 'assistant', cwd: dir, message: { content: [{ type: 'tool_use', id, name, input }] } },
+      {
+        type: 'user',
+        timestamp: later(),
+        toolUseResult,
+        message: { content: [{ type: 'tool_result', tool_use_id: id }] },
+        ...more,
+      },
+    ];
+  };
+  /** @param {string} path @param {number} first @param {number} last */
+  const lines = (path, first, last) =>
+    call(
+      'Read',
+      { file_path: join(dir, path), offset: first, limit: last - first + 1 },
+      { file: { startLine: first, numLines: last - first + 1, totalLines: 9 } },
+    );
+  /** @param {object[]} entries @param {string} [command] */
+  const ask = (entries, command = 'git commit -m x') => {
+    write('node_modules/talk.jsonl', entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
+    const transcript_path = join(dir, 'node_modules/talk.jsonl');
+    return run(
+      process.execPath,
+      [join(PACKAGE, 'bin/guard.js')],
+      JSON.stringify({ transcript_path, tool_input: { command } }),
+    );
+  };
+
+  write('CONTRIBUTING.md', 'Rules\n');
+  config('{ agents: { guard: true } }');
+  const own = call('Bash', { command: 'cat CONTRIBUTING.md' });
+  const refused = ask([person]);
+  assert.equal(refused.status, 2);
+  assert.match(refused.output, /CONTRIBUTING\.md wasn't read in full since the person's last message/);
+  assert.match(refused.output, /read the message yourself[^]*Only after that check it with Solo/);
+  assert.doesNotMatch(refused.output, /links to weren't read/, 'it links to none');
+
+  for (const command of ['npx solo commit-msg', 'echo x | COMMIT_FILES=a node bin/solo.js commit-msg', 'solo commit']) {
+    assert.equal(ask([person], command).status, 2, command);
+  }
+
+  for (const command of ['git log', 'npx solo text a.md', 'git commit-graph write', 'echo "git commit"']) {
+    assert.equal(ask([person], command).status, 0, command);
+  }
+
+  assert.equal(ask([person, ...own]).status, 0);
+  assert.equal(ask([person, ...own, person]).status, 2, 'each time');
+  assert.equal(ask([person, ...call('Bash', { command: 'cat CONTRIBUTING.md | head' })]).status, 2);
+  assert.equal(
+    ask([person, ...call('Bash', { command: 'cat CONTRIBUTING.md' }, { persistedOutputPath: 'x' })]).status,
+    2,
+  );
+
+  // The copy is there and new, so nothing is fetched.
+  write(
+    'CONTRIBUTING.md',
+    '[More](https://github.com/a/b/blob/main/CONTRIBUTING.md) and [this](https://semver.org/)\n',
+  );
+  files({ [copy]: 'More\n', [`${copy}.checked`]: '' });
+  const linked = ask([person, ...own]);
+  assert.equal(linked.status, 2);
+  assert.match(linked.output, /links to weren't read in full[^]*a-b-main-CONTRIBUTING\.md/);
+  assert.equal(ask([person, ...lines(copy, 1, 9), ...own]).status, 0);
+  assert.equal(ask([person, ...lines(copy, 1, 9), person, ...own]).status, 0, 'once in a conversation');
+  assert.equal(ask([person, ...lines(copy, 5, 9), ...lines(copy, 1, 4), ...own]).status, 0, 'in parts');
+  assert.equal(ask([person, ...lines(copy, 1, 4), ...lines(copy, 6, 9), ...own]).status, 2, 'a line is missing');
+  assert.equal(
+    ask([person, ...lines(copy, 1, 9), { type: 'system', subtype: 'compact_boundary' }, person, ...own]).status,
+    2,
+    'a summary does not hold them',
+  );
+  const old = call('Read', { file_path: join(dir, copy) }, {}, { timestamp: '2020-01-01T00:00:00.000Z' });
+  assert.equal(ask([person, ...old, ...own]).status, 2, 'changed since');
+
+  config('{ agents: { guard: false } }');
+  assert.equal(ask([person]).status, 0, 'turned off');
+  config(`{ agents: { guard: true, guide: 'none.md' } }`);
+  assert.equal(ask([person]).status, 0, 'no rules to read');
+});
+
+test('the guard knows a subagent from its own transcript, and another repository', () => {
+  files({
+    'CONTRIBUTING.md': 'Rules\n',
+    'node_modules/other/a.txt': '',
+    'node_modules/talk/subagents/agent-a1.jsonl': '',
+  });
+  config('{ agents: { limits: true } }');
+  run('git', ['init', '-q', 'node_modules/other']);
+  const read = (/** @type {boolean} */ isSidechain) => [
+    { type: 'user', isSidechain, message: { content: 'go' } },
+    {
+      type: 'assistant',
+      isSidechain,
+      cwd: dir,
+      message: { content: [{ type: 'tool_use', id: 'a', name: 'Read', input: { file_path: 'CONTRIBUTING.md' } }] },
+    },
+    { type: 'user', isSidechain, message: { content: [{ type: 'tool_result', tool_use_id: 'a' }] } },
+  ];
+  const put = (/** @type {string} */ path, /** @type {object[]} */ entries) =>
+    write(path, entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
+  /** @param {string} command @param {object} [more] */
+  const ask = (command, more = {}) =>
+    run(
+      process.execPath,
+      [join(PACKAGE, 'bin/guard.js')],
+      JSON.stringify({
+        transcript_path: join(dir, 'node_modules/talk.jsonl'),
+        cwd: dir,
+        tool_input: { command },
+        ...more,
+      }),
+    );
+
+  put('node_modules/talk.jsonl', read(false));
+  assert.equal(ask('git commit -m x').status, 0);
+  assert.equal(ask('git commit -m x', { agent_id: 'a1' }).status, 2, 'it read nothing itself');
+  put('node_modules/talk.jsonl', read(true));
+  put('node_modules/talk/subagents/agent-a1.jsonl', read(true));
+  assert.equal(ask('git commit -m x').status, 2, 'only its subagent read them');
+  assert.equal(ask('git commit -m x', { agent_id: 'a1' }).status, 0);
+
+  const other = 'node_modules/other';
+  for (const command of [
+    `git -C ${other} commit -m x`,
+    `cd ${other} && git commit -m x`,
+    `cd "${dir}/${other}"; git commit`,
+  ]) {
+    assert.equal(ask(command).status, 0, command);
+  }
+
+  assert.equal(ask('git commit -m x', { cwd: join(dir, other) }).status, 0);
+
+  for (const command of ['cd test && git commit', 'cd "$X" && git commit', `git -C ${other} commit && git commit`]) {
+    assert.equal(ask(command).status, 2, command);
+  }
 });
 
 test('agents leave pushing to a person, when asked for', () => {
@@ -469,28 +622,125 @@ test('agents leave pushing to a person, when asked for', () => {
     assert.equal(ask(command).status, 0, command);
   }
 
-  config('{ agents: { limits: true } }');
+  config('{ agents: { guard: false, limits: true } }');
   assert.equal(ask('git push').status, 0, 'only the guard stops a command');
+});
+
+/** Where each agent has its hooks, and how it gives a hook what a tool showed. */
+const OTHERS = {
+  codex: { file: '.codex/hooks.json', shown: (/** @type {string} */ text) => ({ tool_response: text }) },
+  gemini: {
+    file: '.gemini/settings.json',
+    shown: (/** @type {string} */ text) => ({ tool_response: { llmContent: [{ text }], returnDisplay: 'All of it' } }),
+  },
+  copilot: {
+    file: '.github/hooks/solo.json',
+    shown: (/** @type {string} */ text) => ({ tool_result: { result_type: 'success', text_result_for_llm: text } }),
+  },
+  cursor: {
+    file: '.cursor/hooks.json',
+    shown: (/** @type {string} */ text) => ({ tool_output: JSON.stringify({ exitCode: 0, stdout: text }) }),
+  },
+};
+
+test('the guard has every other agent read the rules before a commit message', () => {
+  const copy = 'node_modules/.cache/solo/a-b-main-CONTRIBUTING.md';
+  const rules = 'See https://github.com/a/b/blob/main/CONTRIBUTING.md first.\n\nOne line of the project itself.\n';
+  const more = Array.from({ length: 9 }, (_, index) => `Rule ${index} of the shared rules, said in full.`);
+  files({ 'CONTRIBUTING.md': rules, [copy]: `${more.join('\n')}\n`, [`${copy}.checked`]: '', 'deep/a.txt': '' });
+  config('{ agents: { limits: true } }');
+  solo('install');
+  assert.doesNotMatch(git('status', '--short', '-uall').output, /claude|codex|gemini|github|cursor/);
+
+  for (const [agent, { file, shown }] of Object.entries(OTHERS)) {
+    /** @type {string[]} */
+    const commands = Object.values(JSON.parse(read(file)).hooks).map(([entry]) => (entry.hooks?.[0] ?? entry).command);
+    /** Runs what the file has, from a folder inside the project. @param {string} moment @param {object} [input] */
+    const tell = (moment, input = {}) =>
+      spawnSync(String(commands.find((one) => one.endsWith(` ${agent} ${moment}`))), {
+        shell: true,
+        cwd: join(dir, 'deep'),
+        env: { ...env, CLAUDE_PROJECT_DIR: '' },
+        encoding: 'utf8',
+        input: JSON.stringify({ session_id: 'one', ...input }),
+      });
+    /** @param {string} command */
+    const ask = (command) => tell('before', { tool_input: { command } });
+    const commit = () => ask('git commit -m x').status;
+    const show = (/** @type {string} */ text) => tell('after', shown(text));
+
+    assert.equal(commands.length, 4, agent);
+    tell('turn');
+    const refused = ask('git commit -m x');
+    assert.equal(refused.status, 2, agent);
+    assert.match(refused.stderr, /CONTRIBUTING\.md wasn't read[^]*a-b-main-CONTRIBUTING\.md[^]*sed -n/);
+    assert.equal(ask('git commit --no-verify').status, 2);
+    assert.equal(ask('git push').status, 2);
+    assert.deepEqual(ask('npm test').stdout, '');
+
+    show(`${rules}${more.slice(0, 5).join('\n')}`);
+    assert.equal(commit(), 2, 'the end was cut off');
+    show(more.slice(5).join('\n'));
+    assert.equal(commit(), 0, `${agent}: in parts`);
+    tell('turn');
+    assert.equal(commit(), 2, 'the project rules each time');
+    show(rules);
+    assert.equal(commit(), 0, 'the shared ones once');
+    tell('summary');
+    show(rules);
+    assert.equal(commit(), 2, 'a summary does not hold them');
+  }
+
+  // Cursor and Copilot read the reason from the answer. Cursor also runs the hook of Claude Code.
+  const answer = (/** @type {string} */ agent, /** @type {object} */ more = {}) =>
+    run(
+      process.execPath,
+      [join(PACKAGE, 'bin/guard.js'), agent, 'before'],
+      JSON.stringify({ session_id: 'two', tool_input: '{"command":"git push"}', ...more }),
+    );
+  assert.match(answer('cursor').output, /"permission":"deny","user_message":"Solo: An agent doesn't push/);
+  assert.match(answer('copilot').output, /"permissionDecision":"deny","permissionDecisionReason":"Solo: /);
+  assert.equal(answer('claude', { cursor_version: '3' }).status, 0);
+
+  // One whose tools never tell what they showed isn't stopped for good.
+  const again = () => answer('codex', { session_id: 'three', tool_input: { command: 'git commit' } }).status;
+  assert.deepEqual([again(), again(), again(), again()], [2, 2, 2, 0]);
+});
+
+test('an install keeps the hooks a project has for other agents', () => {
+  const mine = { theme: 'dark', hooks: { BeforeTool: [{ matcher: 'x', hooks: [{ type: 'command', command: 'y' }] }] } };
+  const cursor = { version: 1, hooks: { stop: [{ command: 'mine' }] } };
+  files({ '.gemini/settings.json': JSON.stringify(mine), '.codex/hooks.json': '{}\n' });
+  files({ '.cursor/hooks.json': JSON.stringify(cursor) });
+  git('add', '-f', '.codex/hooks.json');
+  config('{ agents: true }');
+  solo('install');
+  assert.equal(JSON.parse(read('.gemini/settings.json')).hooks.BeforeTool.length, 2);
+  assert.equal(read('.codex/hooks.json'), '{}\n', 'in the repository');
+  assert.doesNotMatch(read('.git/info/exclude'), /gemini|cursor|codex/, 'not hidden, since it has settings of theirs');
+  assert.match(read('.git/info/exclude'), /\/\.github\/hooks\/solo\.json/);
+
+  config('{ agents: { guard: false } }');
+  solo('install');
+  assert.deepEqual(JSON.parse(read('.gemini/settings.json')), mine);
+  assert.deepEqual(JSON.parse(read('.cursor/hooks.json')), cursor);
+  assert.ok(!existsSync(join(dir, '.github/hooks')));
 });
 
 test('an install adds the guard beside the settings of Claude Code, and takes it out', () => {
   const FILE = '.claude/settings.local.json';
-  const guards = () => read(FILE).split('guard.js').length - 1;
-  config('{ agents: { guard: true } }');
+  const guards = () => read(FILE).split('solo/guard').length - 1;
+  config('{ agents: true }');
   solo('install');
   solo('install');
-  assert.deepEqual(JSON.parse(read(FILE)).hooks.PreToolUse, [
-    {
-      matcher: 'Bash',
-      hooks: [
-        { type: 'command', command: 'node', args: ['${CLAUDE_PROJECT_DIR}/node_modules/@tedem/solo/bin/guard.js'] },
-      ],
-    },
-  ]);
-  assert.doesNotMatch(git('status', '--short', '-uall').output, /claude/);
+  const [group, ...others] = JSON.parse(read(FILE)).hooks.PreToolUse;
+  assert.equal(group.matcher, 'Bash');
+  assert.match(group.hooks[0].command, /@tedem\/solo\/guard.* claude before$/);
+  assert.deepEqual(others, [], 'once');
+  assert.doesNotMatch(git('status', '--short', '-uall').output, /claude|codex|gemini|github|cursor/);
   assert.match(read('AGENTS.md'), /ask the person to run the command/);
 
-  config('{ agents: true }');
+  config('{ agents: { guard: false } }');
   solo('install');
   assert.ok(!existsSync(join(dir, FILE)), 'nothing else was in it');
 
@@ -498,13 +748,22 @@ test('an install adds the guard beside the settings of Claude Code, and takes it
     permissions: { allow: ['Bash(ls)'] },
     hooks: { Stop: [], PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'mine' }] }] },
   };
-  write(FILE, JSON.stringify(mine));
+  files({ [FILE]: JSON.stringify(mine) });
   config('{ agents: { guard: true } }');
   solo('install');
   assert.equal(guards(), 1);
   config('{}');
   solo('install');
   assert.deepEqual(JSON.parse(read(FILE)), mine);
+
+  // The form of 0.5.0 and before makes way for the new one.
+  const args = ['${CLAUDE_PROJECT_DIR}/node_modules/@tedem/solo/bin/guard.js'];
+  const old = { matcher: 'Bash', hooks: [{ type: 'command', command: 'node', args }] };
+  write(FILE, JSON.stringify({ hooks: { PreToolUse: [old] } }));
+  config('{ agents: true }');
+  solo('install');
+  assert.doesNotMatch(read(FILE), /guard\.js/);
+  assert.equal(guards(), 1);
 
   write(FILE, '{ nope');
   config('{ agents: { guard: true } }');
@@ -545,12 +804,24 @@ test('an install writes the files for agents, and Git leaves them out', () => {
   solo('install');
   solo('install');
   assert.match(read('AGENTS.md'), /Read `CONTRIBUTING\.md` first/);
-  assert.equal(exclude(), 'mine\n# solo agents:start\n/AGENTS.md\n/CLAUDE.md\n/GEMINI.md\n# solo agents:end\n');
+  const settings = [
+    '.claude/settings.local.json',
+    '.codex/hooks.json',
+    '.gemini/settings.json',
+    '.github/hooks/solo.json',
+    '.cursor/hooks.json',
+  ]
+    .map((file) => `/${file}\n`)
+    .join('');
+  assert.equal(
+    exclude(),
+    `mine\n# solo agents:start\n/AGENTS.md\n/CLAUDE.md\n/GEMINI.md\n${settings}# solo agents:end\n`,
+  );
   assert.doesNotMatch(git('status', '--short').output, /AGENTS|CLAUDE|GEMINI/);
 
   config('{ agents: { commit: true } }');
   solo('install');
-  assert.equal(exclude(), 'mine\n');
+  assert.equal(exclude(), `mine\n# solo agents:start\n${settings}# solo agents:end\n`, 'never for the repository');
   assert.match(git('status', '--short').output, /AGENTS/);
 
   // One that is in the repository is the project's: An install doesn't change it.

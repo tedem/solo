@@ -50,6 +50,7 @@ export default defineConfig({
 
   // ─── AI agents ───────────────────────────────────────────────────────────────────────────────
   // They read CONTRIBUTING.md before a commit message. Each install writes AGENTS.md and the
-  // like on this computer, and Git leaves them out.
-  agents: true, // { guard: true } also stops Claude Code from skipping the hooks
+  // like on this computer, and Git leaves them out. Agents such as Claude Code and Codex can't
+  // commit before they have read the rules, and they can't skip the hooks.
+  agents: true, // { guard: false } leaves them with the text alone
 });

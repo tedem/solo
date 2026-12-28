@@ -4,12 +4,12 @@ import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeGuards } from './agent-hooks.js';
 import { guideOf, writeAgents } from './agents.js';
 import { quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
 import { askGit, git } from './git.js';
-import { writeGuard } from './guard.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
 import { COMMIT, GUIDE, HEADED, MESSAGE_FILE, REFUSED_ONLY, SUBJECT } from './message-report.js';
@@ -65,7 +65,7 @@ async function installAgents() {
   try {
     const config = await readConfig();
 
-    return config.agents ? writeAgents(config, true) : writeGuard(config);
+    return config.agents ? writeAgents(config, true) : writeGuards(config);
   } catch (error) {
     console.log(`solo: files for AI agents not written: ${error instanceof Error ? error.message : String(error)}`);
 

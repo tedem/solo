@@ -1,9 +1,7 @@
-// Keeps an AI agent from skipping the hooks: Claude Code asks `bin/guard.js` before each command it runs.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-
-/** Claude Code's settings for one project on one computer. */
-export const GUARD_FILE = '.claude/settings.local.json';
+// What a command of an AI agent does: whether it skips the hooks, pushes, or commits, and in which folder.
+// `bin/guard.js` asks before the agent runs it.
+import { homedir } from 'node:os';
+import { resolve } from 'node:path';
 
 /** Words that run the command after them. */
 const RUNNERS = new Set(
@@ -139,29 +137,28 @@ function skips(command, args) {
   return false;
 }
 
-/** What `pushes` finds. */
-const PUSH = 'git push';
+/** What to look for in a line of shell. @typedef {'skip' | 'push' | 'commit'} Look */
 
 /**
- * What a `git` command skips the hooks with, or an empty string.
+ * What a `git` command skips the hooks with, or its name when that is what to look for; else an empty string.
  *
- * @param {string[]} args @param {boolean} pushes Whether to look for a push instead.
+ * @param {string[]} args @param {Look} look
  */
-function gitSkips(args, pushes) {
+function foundInGit(args, look) {
   let index = 0;
 
   for (; args[index]?.startsWith('-'); index += 1) {
     const value = GIT_VALUES.has(args[index]) ? args[(index += 1)] : args[index];
 
-    if (!pushes && HOOKS_PATH.test(value ?? '')) {
+    if (look === 'skip' && HOOKS_PATH.test(value ?? '')) {
       return 'core.hooksPath';
     }
   }
 
   const [command = '', ...rest] = args.slice(index);
 
-  if (pushes) {
-    return command === 'push' ? PUSH : '';
+  if (look !== 'skip') {
+    return command === look ? command : '';
   }
 
   if (command === 'config') {
@@ -176,46 +173,59 @@ function gitSkips(args, pushes) {
 }
 
 /**
- * What a line of shell skips the hooks with, or an empty string. It reads what is written there: A script that does
- * the same isn't seen.
+ * What a command skips the hooks with, or the command that was looked for; else an empty string.
  *
- * @param {string} line @param {boolean} [pushes] Whether to look for a push instead.
+ * @param {string[]} words @param {Look} look
  * @returns {string}
  */
-export function skipsHooks(line, pushes = false) {
+function foundInWords(words, look) {
+  let index = 0;
+
+  for (; index < words.length; index += 1) {
+    const word = words[index];
+
+    if (look === 'skip' && /^SOLO=0$/.test(word)) {
+      return 'SOLO=0';
+    }
+
+    if (look === 'skip' && /^GIT_CONFIG\w*=/.test(word) && HOOKS_PATH.test(word)) {
+      return 'core.hooksPath';
+    }
+
+    if (!/^(?:\w+=|-|\d+[smhd]?$)/.test(word) && word !== 'export' && !RUNNERS.has(nameOf(word))) {
+      break;
+    }
+  }
+
+  const name = nameOf(words[index] ?? '');
+  const args = words.slice(index + 1);
+  let found = '';
+
+  if (name === 'git') {
+    found = foundInGit(args, look);
+  } else if (look === 'commit' && name === 'solo') {
+    found = /^commit(?:-msg)?$/.test(args[0] ?? '') ? args[0] : '';
+  } else if (look === 'skip' && name === 'solo' && args[0] === 'commit') {
+    found = skips('commit', args.slice(1)) ? '--no-verify' : '';
+  } else if (name === 'eval') {
+    found = foundIn(args.join(' '), look);
+  } else if (SHELLS.has(name)) {
+    const script = args.findIndex((arg) => /^-[a-z]*c$/.test(arg));
+    found = script < 0 ? '' : foundIn(args[script + 1] ?? '', look);
+  }
+
+  return found;
+}
+
+/**
+ * The same for a line of shell. It reads what is written there: A script that does the same isn't seen.
+ *
+ * @param {string} line @param {Look} look
+ * @returns {string}
+ */
+function foundIn(line, look) {
   for (const words of commandsIn(line)) {
-    let index = 0;
-
-    for (; index < words.length; index += 1) {
-      const word = words[index];
-
-      if (!pushes && /^SOLO=0$/.test(word)) {
-        return 'SOLO=0';
-      }
-
-      if (!pushes && /^GIT_CONFIG\w*=/.test(word) && HOOKS_PATH.test(word)) {
-        return 'core.hooksPath';
-      }
-
-      if (!/^(?:\w+=|-|\d+[smhd]?$)/.test(word) && word !== 'export' && !RUNNERS.has(nameOf(word))) {
-        break;
-      }
-    }
-
-    const name = nameOf(words[index] ?? '');
-    const args = words.slice(index + 1);
-    let found = '';
-
-    if (name === 'git') {
-      found = gitSkips(args, pushes);
-    } else if (!pushes && name === 'solo' && args[0] === 'commit') {
-      found = skips('commit', args.slice(1)) ? '--no-verify' : '';
-    } else if (name === 'eval') {
-      found = skipsHooks(args.join(' '), pushes);
-    } else if (SHELLS.has(name)) {
-      const script = args.findIndex((arg) => /^-[a-z]*c$/.test(arg));
-      found = script < 0 ? '' : skipsHooks(args[script + 1] ?? '', pushes);
-    }
+    const found = foundInWords(words, look);
 
     if (found) {
       return found;
@@ -225,84 +235,55 @@ export function skipsHooks(line, pushes = false) {
   return '';
 }
 
-/** Whether a line of shell pushes. @param {string} line */
-export const pushes = (line) => skipsHooks(line, true) !== '';
+/**
+ * The folders in which a line of shell does what is looked for. One that can't be told, such as that of a variable, is
+ * given as it is written.
+ *
+ * @param {string} line @param {Look} look @param {string} cwd
+ */
+export function foldersOf(line, look, cwd) {
+  /** @type {string[]} */
+  const folders = [];
+  let here = cwd;
+  /** @param {string} from @param {string} to */
+  const into = (from, to) => resolve(from, to.replace(/^~(?=\/|$)/, homedir()));
 
-/** Whether the project asks for it. @param {import('../types/index.js').SoloConfig} config */
-export const isGuarded = ({ agents }) => typeof agents === 'object' && agents.guard === true;
+  for (const words of commandsIn(line)) {
+    if (words[0] === 'cd') {
+      here = into(here, words[1] ?? '~');
+    } else if (foundInWords(words, look)) {
+      let folder = here;
+
+      // `git -C folder`, which may come more than once.
+      for (
+        let index = words.findIndex((word) => nameOf(word) === 'git') + 1;
+        words[index]?.startsWith('-');
+        index += 1
+      ) {
+        if (GIT_VALUES.has(words[index])) {
+          folder = words[index] === '-C' ? into(folder, words[index + 1] ?? '') : folder;
+          index += 1;
+        }
+      }
+
+      folders.push(folder);
+    }
+  }
+
+  return folders;
+}
+
+/** What a line of shell skips the hooks with, or an empty string. @param {string} line */
+export const skipsHooks = (line) => foundIn(line, 'skip');
+
+/** Whether a line of shell pushes. @param {string} line */
+export const pushes = (line) => foundIn(line, 'push') !== '';
+
+/** Whether a line of shell commits, or checks a commit message. @param {string} line */
+export const commits = (line) => foundIn(line, 'commit') !== '';
+
+/** Whether it is on: with `agents`, unless the project turns it off. @param {import('../types/index.js').SoloConfig} config */
+export const isGuarded = ({ agents = false }) => (typeof agents === 'object' ? agents.guard !== false : agents);
 
 /** Whether agents leave pushing and the like to a person. @param {import('../types/index.js').SoloConfig} config */
 export const hasLimits = ({ agents }) => typeof agents === 'object' && agents.limits === true;
-
-/** @typedef {{ command?: string, args?: string[] }} Handler */
-
-/** @param {Handler} handler */
-const isOurs = ({ args }) =>
-  Array.isArray(args) && args.some((arg) => /(?:@tedem\/solo|\})\/bin\/guard\.js$/.test(arg));
-
-/** Solo's own repository has no installed copy to run. */
-function guardPath() {
-  try {
-    if (JSON.parse(readFileSync('package.json', 'utf8')).name === '@tedem/solo') {
-      return 'bin/guard.js';
-    }
-  } catch {
-    // Not a package, so not Solo.
-  }
-
-  return 'node_modules/@tedem/solo/bin/guard.js';
-}
-
-/**
- * Adds the guard to Claude Code's settings, or takes it out when the project doesn't ask for it. The rest stays.
- *
- * @param {import('../types/index.js').SoloConfig} config
- * @returns {{ file: string, done: string }[]} Nothing when there is nothing to say.
- */
-export function writeGuard(config) {
-  const on = isGuarded(config);
-  const before = existsSync(GUARD_FILE) ? readFileSync(GUARD_FILE, 'utf8') : '';
-
-  if (!on && !before.includes('/bin/guard.js')) {
-    return [];
-  }
-
-  /** @type {Record<string, any>} */
-  let settings;
-
-  try {
-    settings = before.trim() ? JSON.parse(before) : {};
-  } catch {
-    return [{ file: GUARD_FILE, done: 'not valid JSON, left as it is' }];
-  }
-
-  const { PreToolUse = [], ...events } = settings.hooks ?? {};
-  const groups = PreToolUse.map((/** @type {{ hooks?: Handler[] }} */ group) => ({
-    ...group,
-    hooks: (group.hooks ?? []).filter((handler) => !isOurs(handler)),
-  })).filter((/** @type {{ hooks: Handler[] }} */ { hooks }) => hooks.length > 0);
-
-  if (on) {
-    groups.push({
-      matcher: 'Bash',
-      hooks: [{ type: 'command', command: 'node', args: [`\${CLAUDE_PROJECT_DIR}/${guardPath()}`] }],
-    });
-  }
-
-  const hooks = { ...events, ...(groups.length > 0 ? { PreToolUse: groups } : {}) };
-  const { hooks: _, ...rest } = settings;
-  const after = { ...rest, ...(Object.keys(hooks).length > 0 ? { hooks } : {}) };
-
-  if (JSON.stringify(after) === JSON.stringify(settings)) {
-    return [{ file: GUARD_FILE, done: 'already there' }];
-  }
-
-  if (Object.keys(after).length === 0) {
-    rmSync(GUARD_FILE);
-  } else {
-    mkdirSync(dirname(GUARD_FILE), { recursive: true });
-    writeFileSync(GUARD_FILE, `${JSON.stringify(after, null, 2)}\n`);
-  }
-
-  return [{ file: GUARD_FILE, done: on ? (before ? 'updated' : 'added') : 'guard taken out' }];
-}
