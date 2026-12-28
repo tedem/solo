@@ -16,7 +16,7 @@ npm install
 - **commit-msg:** checks the message.
 - **pre-push:** stops a push that rewrites `main`, looks for merges, unfinished or unsigned commits, and refused messages, checks the name, the message, and the signature of a version tag, then runs the formatting and lint check, the type check, and the tests. A command that passed for a commit doesn't run again for it. Skip once with `git push --no-verify`.
 
-`npm install` writes the hooks to `.solo/_/`, the text for Claude Code to `CLAUDE.md`, and the settings that have it ask Solo before each command to `.claude/settings.local.json`. None of them is in the repository. To work with another agent, add it to `use` in `solo.config.js`.
+`npm install` writes the hooks to `.solo/_/`, which isn't in the repository.
 
 The hooks run `bin/solo.js` from the working tree, so each commit is checked by the code as it is now. When that code doesn't run at all, neither do the hooks: Commit the repair with `git commit --no-verify`.
 
@@ -36,11 +36,11 @@ npm run prepare
 
 ```text
 bin/solo.js                The `solo` command: picks the command and prints its errors
-bin/guard.js               What AI agents ask before each command, unless `agents.guard` is `false`
 src/
   commands.js              What each command does
   project.js               What `solo init` finds in a project: its code, its tests, and its commands
   hooks.js                 Writes the script of each hook, and points Git at them
+  leftovers.js             Takes out what Solo wrote for AI agents up to version 0.6.0
   config.js                Reads `solo.config.js`
   commitlint.config.js     `commitMessage` in commitlint's own terms, with the styles
   message-report.js        What commitlint found, in Solo's words, and how to solve it
@@ -50,11 +50,6 @@ src/
   textlint.js              Runs textlint with these checks, or with a project's own config
   commit.js                `solo commit`: asks for the message step by step
   release.js               `solo release`, and the check of version tags
-  agents.js                `solo agents`: what AI agents read before a commit message or a text
-  agent-hooks.js           The settings that have AI agents ask `bin/guard.js`
-  guard.js                 Whether a command commits, pushes, turns signing off, or skips the hooks, and in which folder
-  reading.js               The rules a project links to, and whether Claude Code read them all, from its transcript
-  shown.js                 Whether another agent read them all, from what its tools showed
   history.js               Whether the commits of a push leave a clean history
   push.js                  What a push brings: protected branches, and the commands for what changed
   passed.js                The commands of `prePush` that passed, for `remember`
@@ -70,8 +65,6 @@ test/
   repository.js            The throwaway repository of each test, and what the tests do there
   setup.test.js            How Solo comes into a project
   output.test.js           What Solo prints, and what it shows of the commands it runs
-  agents.test.js           What AI agents read: their files, and the shared rules
-  guard.test.js            What stops a command of an AI agent
   messages.test.js         Commit messages: the check, and `solo commit`
   styles.test.js           The rules for messages: the styles, and what a project changes in them
   types.test.js            Which type of message fits a commit

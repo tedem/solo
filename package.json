@@ -34,7 +34,6 @@
       "types": "./types/index.d.ts",
       "default": "./src/index.js"
     },
-    "./guard": "./bin/guard.js",
     "./package.json": "./package.json"
   },
   "publishConfig": {

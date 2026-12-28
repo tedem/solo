@@ -47,13 +47,4 @@ export default defineConfig({
 
   // ─── In a CI, with `solo check` ─────────────────────────────────────────────────────────────
   // pullRequest: true, // the title of a pull request, the commit message after a squash merge
-
-  // ─── AI agents ───────────────────────────────────────────────────────────────────────────────
-  // They read CONTRIBUTING.md before a commit message. Each install writes AGENTS.md and the
-  // like on this computer, and Git leaves them out. Agents such as Claude Code and Codex can't
-  // commit before they have read the rules, and they can't skip the hooks.
-  // { guard: false } leaves them with the text alone.
-  // Only the agents you use: { use: ['claude'] }, with one or more of 'claude', 'codex', 'gemini',
-  // 'copilot', and 'cursor'.
-  agents: true, // all of them
 });

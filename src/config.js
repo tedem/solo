@@ -36,7 +36,6 @@ const KEYS = [
   'output',
   'commit',
   'release',
-  'agents',
 ];
 
 /** Whether the messages are held to the strict style, which is the one without a setting. @param {SoloConfig} config */
@@ -88,6 +87,10 @@ export async function readConfig(cwd = process.cwd()) {
   }
 
   const unknown = Object.keys(config).find((key) => !KEYS.includes(key));
+
+  if (unknown === 'agents') {
+    throw new Error(`Solo has no setting for agents anymore. Take it out of ${name}`);
+  }
 
   if (unknown !== undefined) {
     throw new Error(`${name} has an unknown key: ${unknown} (known: ${KEYS.join(', ')})`);

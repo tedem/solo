@@ -21,7 +21,6 @@ test('init adds the config, the hooks, and the prepare script', () => {
   assert.equal(JSON.parse(read('package.json')).scripts.prepare, 'solo install');
   assert.match(read('solo.config.js'), /defineConfig/);
   assert.equal(git('config', 'core.hooksPath').output.trim(), `${realpathSync(dir)}/.solo/_`);
-  assert.ok(existsSync(join(dir, 'AGENTS.md')));
   git('add', '-A');
   assert.deepEqual(
     git('diff', '--cached', '--name-only').output.trim().split('\n'),
@@ -238,10 +237,73 @@ test("a hook of the project takes the place of Solo's, and others are added", ()
   assert.match(output, /after/);
 });
 
+test('an install takes out what an earlier version wrote for AI agents, and nothing else', () => {
+  const text =
+    '<!-- solo:start, written by "solo agents" from solo.config.js -->\n## Commit messages\n<!-- solo:end -->\n';
+  const ours = (/** @type {string} */ agent) => ({
+    type: 'command',
+    command: `node -e "import(require.resolve('@tedem/solo/guard'))" ${agent} before`,
+  });
+  const theirs = { type: 'command', command: 'echo mine' };
+  const json = (/** @type {object} */ value) => `${JSON.stringify(value, null, 2)}\n`;
+  const exclude = read('.git/info/exclude');
+  const shared = json({ version: 1, hooks: { preToolUse: [ours('cursor')] } });
+  const own = json({ hooks: { PreToolUse: [{ hooks: [theirs] }], Stop: [] } });
+
+  // In the repository, so it is for the people there to change.
+  files({ 'GEMINI.md': text, '.cursor/hooks.json': shared });
+  git('add', '-A');
+  git('commit', '-q', '-m', 'x');
+  write('.git/info/exclude', `${exclude}# solo agents:start\n/AGENTS.md\n/docs/ai.md\n# solo agents:end\n/mine\n`);
+  files({
+    'AGENTS.md': text,
+    'CLAUDE.md': `# Mine\n\n${text}`,
+    'docs/ai.md': text,
+    '.claude/settings.local.json': json({
+      permissions: { allow: ['Bash(ls:*)'] },
+      hooks: {
+        PreToolUse: [{ matcher: 'Bash', hooks: [ours('claude'), theirs] }],
+        Stop: [{ hooks: [ours('claude')] }],
+      },
+    }),
+    '.codex/hooks.json': json({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [ours('codex')] }] } }),
+    '.github/hooks/solo.json': json({ version: 1, hooks: { PreToolUse: [ours('copilot')] } }),
+    '.gemini/settings.json': own,
+    'node_modules/.cache/solo/a-b-main-CONTRIBUTING.md': 'Rules\n',
+  });
+
+  for (const time of ['the first time', 'the second time']) {
+    const { status, output } = solo('install');
+    assert.equal(status, 0, time);
+    assert.equal(output, '', time);
+
+    for (const gone of ['AGENTS.md', 'docs', '.codex', '.github', 'node_modules/.cache/solo']) {
+      assert.ok(!existsSync(join(dir, gone)), `${gone}, ${time}`);
+    }
+
+    assert.equal(read('CLAUDE.md'), '# Mine\n');
+    assert.deepEqual(JSON.parse(read('.claude/settings.local.json')), {
+      permissions: { allow: ['Bash(ls:*)'] },
+      hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [theirs] }] },
+    });
+    assert.equal(read('.gemini/settings.json'), own);
+    assert.equal(read('GEMINI.md'), text);
+    assert.equal(read('.cursor/hooks.json'), shared);
+    assert.equal(read('.git/info/exclude'), `${exclude}/mine\n`);
+  }
+});
+
+test('a config that still has agents says what to do', () => {
+  config('{ agents: true }');
+  assert.equal(solo('install').status, 0, 'an install goes on');
+  const { status, output } = solo('pre-commit');
+  assert.equal(status, 1);
+  assert.match(output, /✕ Solo has no setting for agents anymore\. Take it out of solo\.config\.js\n/);
+});
+
 test('a CommonJS project has its config in an .mjs file', () => {
   write('package.json', '{ "type": "commonjs" }\n');
   assert.match(solo('init').output, /✓ solo\.config\.mjs  added, /);
-  assert.ok(existsSync(join(dir, 'AGENTS.md')), 'the config is read');
   assert.equal(git('commit', '-q', '--allow-empty', '-m', 'Added').status, 1);
   assert.match(solo('init').output, /solo\.config\.mjs  already there/);
   write('solo.config.js', read('solo.config.mjs'));

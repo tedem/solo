@@ -12,9 +12,6 @@ export const HEADED = 'SOLO_HEADED';
 /** Set when a message that passes isn't worth a line: The hook is about to say so. */
 export const REFUSED_ONLY = 'SOLO_REFUSED_ONLY';
 
-/** The file with the rules, named when a message is refused. */
-export const GUIDE = 'SOLO_GUIDE';
-
 /** Names the commit whose message it is, when it is made already. */
 export const COMMIT = 'SOLO_COMMIT';
 
@@ -130,10 +127,6 @@ export default function report({ results = [] }) {
   // Git runs the hook at the top of the repository; the command is typed where the person is.
   const kept = process.env[MESSAGE_FILE] ?? '';
   const file = basename(kept) === 'COMMIT_EDITMSG' ? relative(process.env.GIT_PREFIX ?? '', kept) : '';
-
-  if (refused && process.env[GUIDE]) {
-    lines.push(`    The rules are in ${process.env[GUIDE]}.`, '');
-  }
 
   if (refused && file) {
     lines.push(

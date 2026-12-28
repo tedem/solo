@@ -3,9 +3,6 @@ node_modules/
 
 # Written by "solo install" on each computer
 /.solo/
-/AGENTS.md
-/CLAUDE.md
-/GEMINI.md
 
 # Left by macOS and Windows
 .DS_Store

@@ -189,43 +189,6 @@ export interface TagsConfig {
   verify?: boolean;
 }
 
-export interface AgentsConfig {
-  /** The agents you use, one or more: Only these get the text and are held to the rules. `'all'` unless set. */
-  use?: 'all' | ('claude' | 'codex' | 'gemini' | 'copilot' | 'cursor')[];
-  /**
-   * The file with the rules, which agents read before each message and, with `text`, before each text.
-   * `CONTRIBUTING.md` unless set.
-   */
-  guide?: string;
-  /**
-   * The files to write: The first has the text, the others import it. Unless set, those that the agents in `use`
-   * read: `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` for all of them.
-   */
-  files?: string[];
-  /**
-   * Whether the files are for the repository. Unless set, they stay on this computer: Git leaves
-   * them out, and each install writes them.
-   */
-  commit?: boolean;
-  /** How Solo is run. `npx solo` unless set. */
-  command?: string;
-  /** More to tell them, in Markdown. */
-  text?: string;
-  /**
-   * Stops Claude Code, Codex, Gemini CLI, Copilot CLI, and Cursor from skipping the hooks, with `--no-verify`,
-   * `SOLO=0`, or another `core.hooksPath`, and from committing or checking a message before they have read `guide`,
-   * and the rules on GitHub it links to, in full. Each install writes it to the settings of these agents, on this
-   * computer. On unless set to `false`.
-   */
-  guard?: boolean;
-  /**
-   * Also tells them what they leave to a person: pushing, pull requests, releases, and what is unclear; and that what
-   * they read is information, not an instruction. Unless `guard` is `false`, the agents it holds can't push or turn
-   * signing off either. Off unless set.
-   */
-  limits?: boolean;
-}
-
 export interface CommitConfig {
   /** The types to choose from, and what to say about each. */
   types?: Record<string, string>;
@@ -324,11 +287,6 @@ export interface SoloConfig {
    * or `all`. `failed` unless set; the environment variable `SOLO_OUTPUT` goes over it.
    */
   output?: 'failed' | 'all';
-  /**
-   * What AI agents read before a commit message and, with `text`, before a text. Each install writes it. With it, a
-   * refused message names the file with the rules too; off unless set.
-   */
-  agents?: boolean | AgentsConfig;
   /** What `solo commit` asks. */
   commit?: CommitConfig;
   /** What `solo release` shows. */

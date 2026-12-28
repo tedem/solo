@@ -4,22 +4,20 @@ import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writeGuards } from './agent-hooks.js';
-import { guideNamed, guideOf, writeAgents } from './agents.js';
 import { quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
 import { askGit, git } from './git.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
-import { COMMIT, GUIDE, HEADED, MESSAGE_FILE, REFUSED_ONLY, SUBJECT } from './message-report.js';
+import { removeLeftovers } from './leftovers.js';
+import { COMMIT, HEADED, MESSAGE_FILE, REFUSED_ONLY, SUBJECT } from './message-report.js';
 import {
   alreadyHeaded,
   block,
   count,
   good,
   isHeaded,
-  plain,
   print,
   problem,
   progress,
@@ -33,7 +31,6 @@ import { fitted } from './project.js';
 import { checkProtected, commandsFor, filesBetween, pushedFiles, readPushed } from './push.js';
 import { namedRange, readPullRequest, readRange, squashed } from './range.js';
 import { checkTags, release as showRelease } from './release.js';
-import { refreshRules } from './reading.js';
 import { readReport } from './reports.js';
 import { runStaged } from './staged.js';
 import { allTexts, changedTexts, checkTexts, fixTexts, readTexts, textPaths } from './text.js';
@@ -44,35 +41,31 @@ const STARTER_CONFIG = new URL('../templates/solo.config.js', import.meta.url);
 /** The room for what `init` names. */
 const SETUP = 'solo.config.mjs'.length;
 
-/** Points Git at the project's hooks, and writes what AI agents read. Run by the `prepare` script after each install. */
-export async function install() {
-  const reason = installHooks();
+/** Points Git at the project's hooks. Run by the `prepare` script after each install. */
+export function install() {
+  const reason = putHooks();
 
   if (reason) {
     console.log(`solo: hooks not installed: ${reason}`);
-  } else {
-    await installAgents();
   }
 
   return 0;
 }
 
-/** Writes the files for AI agents when the config asks for them. A mistake in it doesn't stop an install. */
-async function installAgents() {
-  // No agent works in a CI.
-  if (process.env.CI) {
-    return [];
+/** Installs the hooks, and takes out what an earlier version left. @returns {string} Why it couldn't, or nothing. */
+function putHooks() {
+  const reason = installHooks();
+
+  if (!reason) {
+    try {
+      removeLeftovers();
+    } catch (error) {
+      // The hooks are there, and that is what counts.
+      console.log(`solo: files for AI agents not taken out: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
-  try {
-    const config = await readConfig();
-
-    return config.agents ? writeAgents(config, true) : writeGuards(config);
-  } catch (error) {
-    console.log(`solo: files for AI agents not written: ${error instanceof Error ? error.message : String(error)}`);
-
-    return [];
-  }
+  return reason;
 }
 
 /** Adds the config and the `prepare` script, and installs the hooks. What is already there is kept. */
@@ -109,12 +102,8 @@ export async function init() {
     print(`\n${problem(`Add "solo install" to it: "${prepare} && solo install"`, '', '', 'warn')}\n`);
   }
 
-  const reason = installHooks();
+  const reason = putHooks();
   print(row(reason ? 'bad' : 'good', 'Git hooks', reason || 'installed', SETUP));
-
-  for (const { file, done } of reason ? [] : await installAgents()) {
-    print(row('good', file, done, SETUP));
-  }
 
   print(
     `\n  ${reason ? 'Solve this, then run "npx solo install".' : `${good('Ready.')} Your settings are in ${name}.`}\n`,
@@ -139,7 +128,7 @@ export async function commitMsg(args) {
   const range = namedRange(args);
 
   if (range) {
-    return showMessages(await checkMessages(range.commits, range.rest, true), guideOf(config));
+    return showMessages(await checkMessages(range.commits, range.rest, true));
   }
 
   const file = args.length === 1 && !args[0].startsWith('-') ? args[0] : '';
@@ -150,7 +139,6 @@ export async function commitMsg(args) {
     // Its own files are judged, not those staged or changed since.
     ...(made ? { COMMIT_REF: 'HEAD' } : {}),
     [MESSAGE_FILE]: file,
-    [GUIDE]: guideOf(config),
     [HEADED]: basename(file) === 'COMMIT_EDITMSG' && takeHeaded() ? '1' : '',
   });
 }
@@ -158,16 +146,16 @@ export async function commitMsg(args) {
 /**
  * Shows each message of a range, and what is wrong with it.
  *
- * @param {{ code: number, output: string }[]} reports @param {string} guide
+ * @param {{ code: number, output: string }[]} reports
  */
-function showMessages(reports, guide) {
+function showMessages(reports) {
   const shown = reports.map(({ output }) => output.trimEnd()).filter(Boolean);
   const code = Math.max(...reports.map((report) => report.code));
 
   if (shown.length > 0) {
     // What is wrong stands apart from the lines around it.
     const lines = shown.map((output) => (output.includes('\n') ? `${output}\n` : output));
-    print(`${lines.join('\n').trimEnd()}\n${code !== 0 && guide ? `\n    The rules are in ${guide}.\n` : ''}`);
+    print(`${lines.join('\n').trimEnd()}\n`);
   }
 
   return code;
@@ -221,51 +209,6 @@ export async function commit(args) {
       : runCommitlint([], { [MESSAGE_FILE]: '', [HEADED]: '1', [REFUSED_ONLY]: '1' }, message);
 
   return commitStepByStep(config, check, args);
-}
-
-/** Writes what AI agents read before they propose a commit message. */
-export async function agents() {
-  const config = await readConfig();
-
-  if (config.agents === false) {
-    print(`${row('warn', 'Agents', `off in ${foundConfig()}`)}\n`);
-    return 0;
-  }
-
-  const written = writeAgents(config);
-  const room = roomFor(written.map(({ file }) => file));
-  print(`${written.map(({ file, done }) => row('good', file, done, room)).join('\n')}\n`);
-
-  return 0;
-}
-
-/** Fetches the rules the project's own link to, without the wait that the guard keeps between two looks. */
-export async function rules() {
-  const guide = guideNamed(await readConfig());
-
-  if (!existsSync(guide)) {
-    throw new Error(`there is no ${guide || 'file in agents.guide'} here to look for links in`);
-  }
-
-  const all = await refreshRules(guide, true);
-
-  if (all.length === 0) {
-    print(`${row('good', guide, 'links to no CONTRIBUTING.md on GitHub')}\n`);
-    return 0;
-  }
-
-  const said = { updated: 'updated', current: 'already up to date' };
-  const names = all.map(({ link: { owner, name } }) => `${owner}/${name}`);
-  const room = roomFor(names);
-  const lines = all.flatMap(({ copy, done, reason }, index) => [
-    done === 'failed'
-      ? row('bad', names[index], `not downloaded: ${reason}`, room)
-      : row('good', names[index], said[done], room),
-    plain(done !== 'failed' ? copy : existsSync(copy) ? `${copy}, left as it was` : 'no copy yet'),
-  ]);
-  print(`${lines.join('\n')}\n`);
-
-  return all.some(({ done }) => done === 'failed') ? 1 : 0;
 }
 
 /** Shows the next release. @param {string[]} args */
