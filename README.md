@@ -375,7 +375,7 @@ It asks for the type, the subject, the reason, and what breaks, checks the messa
 npx solo agents
 ```
 
-It writes what an AI agent has to do before it proposes a commit message: read all of `CONTRIBUTING.md` and of the rules it links to, choose the type by its rules, stay consistent across the project, read its own message against the rules and correct it, only then check it with Solo, and say what it read, corrected, and didn't check. With the `strict` style, also to leave out lines that credit an agent. The check is an extra safeguard and doesn't replace the reading. With `agents: true`, each `npm install` writes it too, except in a CI.
+It writes what an AI agent has to do before it proposes a commit message: read all of `CONTRIBUTING.md` and of the rules it links to, choose the type by its rules, stay consistent across the project, read its own message against the rules and correct it, only then check it with Solo, and report in a few short lines: why it chose the type, what it corrected, and what it didn't read or check. With the `strict` style, also to leave out lines that credit an agent. The check is an extra safeguard and doesn't replace the reading. With `agents: true`, each `npm install` writes it too, except in a CI.
 
 With `text` on, it asks for the same before an agent writes a text, such as documentation, release notes, or a code comment. Solo doesn't check code comments, so there the agent's own reading is the only check.
 

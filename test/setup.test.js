@@ -359,7 +359,7 @@ test('agents say what they read and checked, and read texts themselves too', () 
   write('CONTRIBUTING.md', 'Rules\n');
   config('{ agents: true }');
   solo('agents');
-  assert.match(read('AGENTS.md'), /\n8\. When you propose the message, say which rules you read/);
+  assert.match(read('AGENTS.md'), /\n8\. When you propose the message, report in a few short lines: the type and why/);
   assert.doesNotMatch(read('AGENTS.md'), /## Texts/, 'only with `text`');
 
   config("{ agents: { limits: true }, text: { style: 'strict' } }");
@@ -369,7 +369,10 @@ test('agents say what they read and checked, and read texts themselves too', () 
   assert.match(text, /1\. First read `CONTRIBUTING\.md` and the rules it links to, in full/);
   assert.match(text, /\n2\. Write the text, then read it yourself[^\n]*\n3\. Only then check/);
   assert.match(text, /npx solo text README\.md/);
-  assert.match(text, /\n5\. When you're done, say which rules you read/);
+  assert.match(
+    text,
+    /\n5\. When you're done, report in a few short lines: what you corrected[^\n]*always say what you didn't read/,
+  );
 
   config('{ agents: { guide: "none.md" }, text: true }');
   solo('agents');
