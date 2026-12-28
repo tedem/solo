@@ -1,0 +1,142 @@
+// `solo check`, as a CI runs it.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { TOKEN, config, dir, env, files, git, solo, withRemote, write } from './repository.js';
+
+test('a pull request from a fork may keep the name of its branch', () => {
+  config('{ commitMessage: false, branch: true }');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  const check = (/** @type {string} */ from) => {
+    const repo = (/** @type {string} */ name) => ({ repo: { full_name: name } });
+    write('node_modules/event.json', JSON.stringify({ pull_request: { head: repo(from), base: repo('a/b') } }));
+    Object.assign(env, {
+      GITHUB_BASE_REF: 'main',
+      GITHUB_HEAD_REF: 'My_Branch',
+      GITHUB_EVENT_PATH: join(dir, 'node_modules/event.json'),
+    });
+
+    try {
+      return solo('check').status;
+    } finally {
+      delete env.GITHUB_BASE_REF;
+      delete env.GITHUB_HEAD_REF;
+      delete env.GITHUB_EVENT_PATH;
+    }
+  };
+
+  assert.equal(check('c/b'), 1);
+  config('{ commitMessage: false, branch: { forks: false } }');
+  assert.equal(check('c/b'), 0);
+  assert.equal(check('a/b'), 1, 'the own ones are looked at');
+});
+
+test('check finds what got past the hooks', () => {
+  config(`{ secrets: true, prePush: 'node say.js' }`);
+  write('say.js', '\n');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add page');
+  assert.match(
+    solo('check').output,
+    /✓ Commit messages  1 passed\n  ✓ Quick checks     1 passed\n  ✓ node say\.js .*\n\n  All passed\. 1 commit checked/,
+  );
+
+  write('a.txt', `${TOKEN}\n`);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'added the token');
+  git('rm', '-q', 'a.txt');
+  git('commit', '-q', '-m', 'chore: remove it');
+  const { status, output } = solo('check');
+  assert.equal(status, 1);
+  assert.match(output, /1 of 3 refused/);
+  assert.match(output, /1 problem in [0-9a-f]{7}: added the token/);
+  assert.match(output, /GitHub token in a\.txt:1, in commit [0-9a-f]{7}/, 'though a later commit takes it out');
+  assert.match(output, /✓ node say\.js/, 'the commands run all the same');
+
+  assert.equal(solo('check', '--from', 'HEAD~1').status, 0);
+  assert.match(solo('check', '--from', 'nothing').output, /fetch-depth: 0/);
+  env.GITHUB_BASE_REF = 'main';
+  const pullRequest = solo('check').output;
+  delete env.GITHUB_BASE_REF;
+  assert.match(pullRequest, /1 of 3 refused/);
+  assert.equal(solo('check', '--nope').status, 1);
+});
+
+/** The rule that says where the app is. */
+const RULES = `commitMessage: { rules: { 'type-fits-files': [2, 'always', { add: { app: ['src/**'] } }] } }`;
+
+/** Makes a branch of two commits, for a pull request. */
+function pullRequest() {
+  config(`{ ${RULES}, pullRequest: true }`);
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  files({ 'src/a.js': '' });
+  git('add', '-A');
+  git('commit', '-q', '-m', 'feat: add page');
+  // Its last commit alone wouldn't fit the title.
+  files({ 'a.md': '' });
+  git('add', '-A');
+  git('commit', '-q', '-m', 'docs: explain page');
+}
+
+/** Runs `solo check` as GitHub does for a pull request with this title. @param {string} title */
+function checkTitle(title) {
+  write('node_modules/event.json', JSON.stringify({ pull_request: { title, number: 12 } }));
+  Object.assign(env, { GITHUB_BASE_REF: 'main', GITHUB_EVENT_PATH: join(dir, 'node_modules/event.json') });
+
+  try {
+    return solo('check');
+  } finally {
+    delete env.GITHUB_BASE_REF;
+    delete env.GITHUB_EVENT_PATH;
+  }
+}
+
+test('check looks at the title of a pull request, as a squash merge takes it', () => {
+  pullRequest();
+  const accepted = checkTitle('feat: add page');
+  assert.equal(accepted.status, 0, accepted.output);
+  assert.match(accepted.output, /✓ Commit messages     2 passed\n  ✓ Pull request title  feat: add page\n/);
+
+  const refused = checkTitle('Added stuff.');
+  assert.equal(refused.status, 1);
+  assert.match(refused.output, /✓ Commit messages     2 passed\n  ✕ Pull request title  2 problems: Added stuff\.\n/);
+  assert.match(checkTitle('feat: add page.').output, /leave out the period/, "the number doesn't hide it");
+  assert.match(checkTitle('docs: add page').output, /type-fits-files/, 'by the files of all commits');
+
+  assert.doesNotMatch(solo('check').output, /Pull request/, 'outside of a pull request');
+  config(`{ ${RULES} }`);
+  assert.equal(checkTitle('Added stuff.').status, 0, 'off unless set');
+});
+
+test('the number of a pull request counts in the title only by the rules of commitlint', () => {
+  pullRequest();
+  const long = `feat: add ${'x'.repeat(40)}`;
+  assert.equal(checkTitle(`${long}x`).status, 1);
+  assert.equal(checkTitle(long.slice(0, 44)).status, 0);
+
+  assert.equal(checkTitle(long).status, 0, "the number doesn't count in the strict style");
+
+  config(
+    `{ commitMessage: { style: 'conventional', rules: { 'header-max-length': [2, 'always', 50] } }, pullRequest: true }`,
+  );
+  assert.equal(checkTitle(long).status, 1, "it counts in commitlint's own rule");
+  assert.equal(checkTitle(long.slice(0, 44)).status, 0);
+});
+
+test('check looks at the title of a merge request too', () => {
+  pullRequest();
+  Object.assign(env, {
+    CI_MERGE_REQUEST_DIFF_BASE_SHA: 'origin/main',
+    CI_MERGE_REQUEST_TITLE: 'Draft: feat: add page',
+  });
+  const draft = solo('check');
+  env.CI_MERGE_REQUEST_TITLE = 'Added stuff';
+  const merge = solo('check');
+  delete env.CI_MERGE_REQUEST_DIFF_BASE_SHA;
+  delete env.CI_MERGE_REQUEST_TITLE;
+  assert.equal(draft.status, 0, draft.output);
+  assert.equal(merge.status, 1);
+});

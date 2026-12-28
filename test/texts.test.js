@@ -1,4 +1,4 @@
-// The checks of Markdown and text .
+// The checks of Markdown and text files.
 import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,9 +1,9 @@
-// What is checked in a commit besides its message and its texts, and `solo check`.
+// What is checked in a commit besides its message and its texts.
 import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { TOKEN, begin, config, dir, env, files, git, read, run, solo, withRemote, write } from './repository.js';
+import { TOKEN, begin, config, dir, git, read, run, solo, write } from './repository.js';
 
 test('staged files go through their commands, and unstaged work stays', () => {
   write(
@@ -256,34 +256,6 @@ test('a branch may be for a release or named by a tool, and have a number of wor
   assert.match(check('main').output, /branch\.words is 0/);
 });
 
-test('a pull request from a fork may keep the name of its branch', () => {
-  config('{ commitMessage: false, branch: true }');
-  withRemote();
-  git('push', '-u', 'origin', 'main');
-  const check = (/** @type {string} */ from) => {
-    const repo = (/** @type {string} */ name) => ({ repo: { full_name: name } });
-    write('node_modules/event.json', JSON.stringify({ pull_request: { head: repo(from), base: repo('a/b') } }));
-    Object.assign(env, {
-      GITHUB_BASE_REF: 'main',
-      GITHUB_HEAD_REF: 'My_Branch',
-      GITHUB_EVENT_PATH: join(dir, 'node_modules/event.json'),
-    });
-
-    try {
-      return solo('check').status;
-    } finally {
-      delete env.GITHUB_BASE_REF;
-      delete env.GITHUB_HEAD_REF;
-      delete env.GITHUB_EVENT_PATH;
-    }
-  };
-
-  assert.equal(check('c/b'), 1);
-  config('{ commitMessage: false, branch: { forks: false } }');
-  assert.equal(check('c/b'), 0);
-  assert.equal(check('a/b'), 1, 'the own ones are looked at');
-});
-
 test('leftovers of debugging stay out of a commit', () => {
   config('{ debug: true }');
   write('a.js', "console.log('x');\n// console.log('y');\nconst a = 1; debugger;\nconsole.error('fine');\n");
@@ -322,103 +294,6 @@ test('debug: Patterns can be added, changed, and turned off', () => {
   assert.match(solo('pre-commit').output, /1 problem\n[\s\S]*inspect left in a\.js:2/);
   config(`{ debug: { patterns: { inspect: /inspect\\(/ }, ignore: ['*.js'] } }`);
   assert.match(solo('pre-commit').output, /1 problem\n[\s\S]*inspect left in a\.txt:1/);
-});
-
-test('check finds what got past the hooks', () => {
-  config(`{ secrets: true, prePush: 'node say.js' }`);
-  write('say.js', '\n');
-  withRemote();
-  git('push', '-u', 'origin', 'main');
-  git('commit', '-q', '--allow-empty', '-m', 'feat: add page');
-  assert.match(
-    solo('check').output,
-    /✓ Commit messages  1 passed\n  ✓ Quick checks     1 passed\n  ✓ node say\.js .*\n\n  All passed\. 1 commit checked/,
-  );
-
-  write('a.txt', `${TOKEN}\n`);
-  git('add', '-A');
-  git('commit', '-q', '-m', 'added the token');
-  git('rm', '-q', 'a.txt');
-  git('commit', '-q', '-m', 'chore: remove it');
-  const { status, output } = solo('check');
-  assert.equal(status, 1);
-  assert.match(output, /1 of 3 refused/);
-  assert.match(output, /1 problem in [0-9a-f]{7}: added the token/);
-  assert.match(output, /GitHub token in a\.txt:1, in commit [0-9a-f]{7}/, 'though a later commit takes it out');
-  assert.match(output, /✓ node say\.js/, 'the commands run all the same');
-
-  assert.equal(solo('check', '--from', 'HEAD~1').status, 0);
-  assert.match(solo('check', '--from', 'nothing').output, /fetch-depth: 0/);
-  env.GITHUB_BASE_REF = 'main';
-  const pullRequest = solo('check').output;
-  delete env.GITHUB_BASE_REF;
-  assert.match(pullRequest, /1 of 3 refused/);
-  assert.equal(solo('check', '--nope').status, 1);
-});
-
-test('check looks at the title of a pull request, as a squash merge takes it', () => {
-  const rules = `commitMessage: { rules: { 'type-fits-files': [2, 'always', { add: { app: ['src/**'] } }] } }`;
-  config(`{ ${rules}, pullRequest: true }`);
-  withRemote();
-  git('push', '-u', 'origin', 'main');
-  files({ 'src/a.js': '' });
-  git('add', '-A');
-  git('commit', '-q', '-m', 'feat: add page');
-  // Its last commit alone wouldn't fit the title.
-  files({ 'a.md': '' });
-  git('add', '-A');
-  git('commit', '-q', '-m', 'docs: explain page');
-
-  const check = (/** @type {string} */ title, number = 12) => {
-    write('node_modules/event.json', JSON.stringify({ pull_request: { title, number } }));
-    Object.assign(env, { GITHUB_BASE_REF: 'main', GITHUB_EVENT_PATH: join(dir, 'node_modules/event.json') });
-
-    try {
-      return solo('check');
-    } finally {
-      delete env.GITHUB_BASE_REF;
-      delete env.GITHUB_EVENT_PATH;
-    }
-  };
-
-  const accepted = check('feat: add page');
-  assert.equal(accepted.status, 0, accepted.output);
-  assert.match(accepted.output, /✓ Commit messages     2 passed\n  ✓ Pull request title  feat: add page\n/);
-
-  const refused = check('Added stuff.');
-  assert.equal(refused.status, 1);
-  assert.match(refused.output, /✓ Commit messages     2 passed\n  ✕ Pull request title  2 problems: Added stuff\.\n/);
-  assert.match(check('feat: add page.').output, /leave out the period/, "the number doesn't hide it");
-  assert.match(check('docs: add page').output, /type-fits-files/, 'by the files of all commits');
-
-  const long = `feat: add ${'x'.repeat(40)}`;
-  assert.equal(check(`${long}x`).status, 1);
-  assert.equal(check(long.slice(0, 44)).status, 0);
-
-  assert.equal(check(long).status, 0, "the number doesn't count in the strict style");
-
-  config(
-    `{ commitMessage: { style: 'conventional', rules: { 'header-max-length': [2, 'always', 50] } }, pullRequest: true }`,
-  );
-  assert.equal(check(long).status, 1, "it counts in commitlint's own rule");
-  assert.equal(check(long.slice(0, 44)).status, 0);
-  config(`{ ${rules}, pullRequest: true }`);
-
-  Object.assign(env, {
-    CI_MERGE_REQUEST_DIFF_BASE_SHA: 'origin/main',
-    CI_MERGE_REQUEST_TITLE: 'Draft: feat: add page',
-  });
-  const draft = solo('check');
-  env.CI_MERGE_REQUEST_TITLE = 'Added stuff';
-  const merge = solo('check');
-  delete env.CI_MERGE_REQUEST_DIFF_BASE_SHA;
-  delete env.CI_MERGE_REQUEST_TITLE;
-  assert.equal(draft.status, 0, draft.output);
-  assert.equal(merge.status, 1);
-
-  assert.doesNotMatch(solo('check').output, /Pull request/, 'outside of a pull request');
-  config(`{ ${rules} }`);
-  assert.equal(check('Added stuff.').status, 0, 'off unless set');
 });
 
 test('console.log is no leftover in a script', () => {
