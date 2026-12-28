@@ -49,7 +49,7 @@ src/
   textlint.js              Runs textlint with these checks, or with a project's own config
   commit.js                `solo commit`: asks for the message step by step
   release.js               `solo release`, and the check of version tags
-  agents.js                `solo agents`: what AI agents read before a commit message
+  agents.js                `solo agents`: what AI agents read before a commit message or a text
   guard.js                 Whether a command skips the hooks, and the settings of Claude Code that ask
   history.js               Whether the commits of a push leave a clean history
   push.js                  What a push brings: protected branches, and the commands for what changed

@@ -351,11 +351,25 @@ test('agents are told to read the rules, in the files each of them reads', () =>
   assert.doesNotMatch(run(process.execPath, [BIN, 'commit-msg'], 'Added\n').output, /The rules are in/);
 });
 
-test('agents say what they read and checked', () => {
+test('agents say what they read and checked, and read texts themselves too', () => {
   write('CONTRIBUTING.md', 'Rules\n');
   config('{ agents: true }');
   solo('agents');
   assert.match(read('AGENTS.md'), /\n8\. When you propose the message, say which rules you read/);
+  assert.doesNotMatch(read('AGENTS.md'), /## Texts/, 'only with `text`');
+
+  config("{ agents: { limits: true }, text: { style: 'strict' } }");
+  solo('agents');
+  const text = read('AGENTS.md');
+  assert.match(text, /## Commit messages[^]*## Texts[^]*## What you leave to a person/);
+  assert.match(text, /1\. First read what `CONTRIBUTING\.md` and the rules it links to say about writing/);
+  assert.match(text, /\n2\. Write the text, then read it yourself[^\n]*\n3\. Only then check/);
+  assert.match(text, /npx solo text README\.md/);
+  assert.match(text, /\n5\. When you're done, say which rules you read/);
+
+  config('{ agents: { guide: "none.md" }, text: true }');
+  solo('agents');
+  assert.match(read('AGENTS.md'), /1\. First read `text` in `solo\.config\.js`/);
 });
 
 test('the guard stops Claude Code from skipping the hooks', () => {

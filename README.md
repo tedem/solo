@@ -368,6 +368,8 @@ npx solo agents
 
 It writes what an AI agent has to do before it proposes a commit message: read `CONTRIBUTING.md`, choose the type by its rules, stay consistent across the project, read its own message against the rules and correct it, only then check it with Solo, and say what it read, corrected, and didn't check. With the `strict` style, also to leave out lines that credit an agent. The check is an extra safeguard and doesn't replace the reading. With `agents: true`, each `npm install` writes it too, except in a CI.
 
+With `text` on, it asks for the same before an agent writes a text, such as documentation, release notes, or a code comment. Solo doesn't check code comments, so there the agent's own reading is the only check.
+
 The text goes to `AGENTS.md` at the top of the repository, which Codex, Cursor, GitHub Copilot, Windsurf, Zed, and many others read. `CLAUDE.md` and `GEMINI.md` only import it, so there is one text for all.
 
 The files stay on your computer: Solo lists them in `.git/info/exclude`, and changes nothing in the project. To share them in the repository, set `commit: true`. One that is in the repository already is left as it is by an install; `solo agents` adds the text to it, and changes only the part between its own marks.

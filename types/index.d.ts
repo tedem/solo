@@ -190,7 +190,10 @@ export interface TagsConfig {
 }
 
 export interface AgentsConfig {
-  /** The file with the rules, which agents read before each message. `CONTRIBUTING.md` unless set. */
+  /**
+   * The file with the rules, which agents read before each message and, with `text`, before each text.
+   * `CONTRIBUTING.md` unless set.
+   */
   guide?: string;
   /**
    * The files to write: The first has the text, the others import it. `AGENTS.md`, `CLAUDE.md`,
@@ -317,8 +320,8 @@ export interface SoloConfig {
    */
   output?: 'failed' | 'all';
   /**
-   * What AI agents read before a commit message. Each install writes it. With it, a refused message names the file with the
-   * rules too; off unless set.
+   * What AI agents read before a commit message and, with `text`, before a text. Each install writes it. With it, a
+   * refused message names the file with the rules too; off unless set.
    */
   agents?: boolean | AgentsConfig;
   /** What `solo commit` asks. */
