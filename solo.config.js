@@ -41,7 +41,7 @@ export default defineConfig({
   tags: { name: true, keep: true, commit: true, verify: true },
   release: { verbs: true },
   // `npx solo` would look for an installed copy; here the code itself runs.
-  agents: { command: 'node bin/solo.js', limits: true },
+  agents: { use: ['claude'], command: 'node bin/solo.js', limits: true },
   // Before each commit, for the staged files.
   staged: {
     // Formats them, and fixes or reports what the linter finds.

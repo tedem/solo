@@ -16,7 +16,7 @@ npm install
 - **commit-msg:** checks the message.
 - **pre-push:** stops a push that rewrites `main`, looks for merges, unfinished or unsigned commits, and refused messages, checks the name, the message, and the signature of a version tag, then runs the formatting and lint check, the type check, and the tests. Skip once with `git push --no-verify`.
 
-`npm install` writes the hooks to `.solo/_/`, `AGENTS.md`, `CLAUDE.md`, and `GEMINI.md` for AI agents, and the settings that have these agents ask Solo before each command, such as `.claude/settings.local.json`. None of them is in the repository.
+`npm install` writes the hooks to `.solo/_/`, the text for Claude Code to `CLAUDE.md`, and the settings that have it ask Solo before each command to `.claude/settings.local.json`. None of them is in the repository. To work with another agent, add it to `use` in `solo.config.js`.
 
 The hooks run `bin/solo.js` from the working tree, so each commit is checked by the code as it is now. When that code doesn't run at all, neither do the hooks: Commit the repair with `git commit --no-verify`.
 
