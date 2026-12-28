@@ -9,6 +9,8 @@ import {
   realpathSync,
   rmSync,
   symlinkSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -573,6 +575,117 @@ test('the guard has Claude Code read the rules before a commit message', () => {
   assert.equal(ask([person]).status, 0, 'turned off');
   config(`{ agents: { guard: true, guide: 'none.md' } }`);
   assert.equal(ask([person]).status, 0, 'no rules to read');
+});
+
+/**
+ * Runs Solo without a network: `answers` has what GitHub sends, by address, and the last line of the output names what
+ * was asked for.
+ *
+ * @param {Record<string, string>} answers @param {string[]} args @param {string} [input]
+ */
+const offline = (answers, args, input) => {
+  const code = `const answers = ${JSON.stringify(answers)}; const asked = [];
+    globalThis.fetch = async (url) => {
+      asked.push(url);
+      if (answers[url] === 'offline') throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } });
+      return new Response(answers[url] ?? '', { status: url in answers ? 200 : 404 });
+    };
+    process.on('exit', () => console.log('asked: ' + asked.join(' ')));`;
+  return run(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(code)}`, ...args], input);
+};
+
+test('`solo rules` fetches the shared rules at once', () => {
+  const copy = 'node_modules/.cache/solo/a-b-main-CONTRIBUTING.md';
+  const refs = 'https://github.com/a/b.git/info/refs?service=git-upload-pack';
+  const [first, second] = ['1', '2'].map((digit) => digit.repeat(40));
+  const at = (/** @type {string} */ commit) => `https://raw.githubusercontent.com/a/b/${commit}/CONTRIBUTING.md`;
+  const list = (/** @type {string} */ commit) =>
+    `001e# service=git-upload-pack\n00000100${first} HEAD\0multi_ack\n003d${commit} refs/heads/main\n0000`;
+  const rules = (/** @type {Record<string, string>} */ answers) => offline(answers, [BIN, 'rules']);
+  const times = () => [copy, `${copy}.checked`].map((path) => statSync(join(dir, path)).mtimeMs);
+  const link = (/** @type {string} */ ref) => `[More](https://github.com/a/b/blob/${ref}/CONTRIBUTING.md)\n`;
+
+  write('CONTRIBUTING.md', link('main'));
+  const none = rules({ [refs]: 'offline' });
+  assert.equal(none.status, 1);
+  assert.match(none.output, /✕ a\/b  not downloaded: ENOTFOUND\n    no copy yet/);
+  assert.ok(!existsSync(join(dir, copy)));
+
+  // The copy counts as current for the guard, but the command looks anyway.
+  files({ [copy]: 'Old\n', [`${copy}.checked`]: '' });
+  const updated = rules({ [refs]: list(second), [at(second)]: 'New\n' });
+  assert.equal(updated.status, 0);
+  assert.match(updated.output, /✓ a\/b  updated\n    node_modules\/\.cache\/solo\/a-b-main-CONTRIBUTING\.md\n/);
+  assert.equal(read(copy), 'New\n');
+
+  const past = new Date(Date.now() - 1000 * 60 * 30);
+  utimesSync(join(dir, copy), past, past);
+  utimesSync(join(dir, `${copy}.checked`), past, past);
+  const [changed, looked] = times();
+  const same = rules({ [refs]: list(second), [at(second)]: 'New\n' });
+  assert.equal(same.status, 0);
+  assert.match(same.output, /✓ a\/b  already up to date\n    node_modules/);
+  assert.equal(times()[0], changed, 'read already, so not asked for again');
+  assert.ok(times()[1] > looked);
+
+  // Neither file changes, whichever of the two addresses fails.
+  const before = times();
+  for (const [answers, reason] of /** @type {[Record<string, string>, RegExp][]} */ ([
+    [{}, /not downloaded: github\.com answered 404/],
+    [{ [refs]: list(second) }, /not downloaded: raw\.githubusercontent\.com answered 404/],
+    [{ [refs]: list(second), [at(second)]: 'offline' }, /not downloaded: ENOTFOUND/],
+  ])) {
+    const failed = rules(answers);
+    assert.equal(failed.status, 1);
+    assert.match(failed.output, reason);
+    assert.match(failed.output, /a-b-main-CONTRIBUTING\.md, left as it was/);
+    assert.equal(read(copy), 'New\n');
+    assert.deepEqual(times(), before);
+  }
+
+  // A signed tag is asked for by the commit it is on, and a commit as it is.
+  write('CONTRIBUTING.md', `${link('v1')}${link(first)}`);
+  const tags = `003d${first} refs/tags/v1\n003d${second} refs/tags/v1^{}\n0000`;
+  const both = rules({ [refs]: tags, [at(second)]: 'Tag\n', [at(first)]: 'Commit\n' });
+  assert.equal(both.status, 0);
+  assert.equal(read(copy.replace('main', 'v1')), 'Tag\n');
+  assert.equal(read(copy.replace('main', first)), 'Commit\n');
+
+  write('CONTRIBUTING.md', 'Rules, and https://semver.org/\n');
+  const without = rules({});
+  assert.equal(without.status, 0);
+  assert.match(without.output, /✓ CONTRIBUTING\.md  links to no CONTRIBUTING\.md on GitHub\n\nasked: \n/);
+
+  // The file in `guide`, also with the agents off.
+  config("{ agents: { guide: 'rules.md', guard: false } }");
+  const missing = rules({});
+  assert.equal(missing.status, 1);
+  assert.match(missing.output, /there is no rules\.md here/);
+  write('rules.md', link('main'));
+  assert.match(rules({ [refs]: list(second), [at(second)]: 'New\n' }).output, /already up to date/);
+});
+
+test('the guard still looks for new shared rules once an hour', () => {
+  const copy = 'node_modules/.cache/solo/a-b-main-CONTRIBUTING.md';
+  const url = 'https://raw.githubusercontent.com/a/b/main/CONTRIBUTING.md';
+  write('CONTRIBUTING.md', 'https://github.com/a/b/blob/main/CONTRIBUTING.md\n');
+  config('{ agents: true }');
+  files({ [copy]: 'Old\n', [`${copy}.checked`]: '', 'node_modules/talk.jsonl': '' });
+  const ask = () =>
+    offline(
+      { [url]: 'New\n' },
+      [join(PACKAGE, 'bin/guard.js')],
+      JSON.stringify({ transcript_path: join(dir, 'node_modules/talk.jsonl'), tool_input: { command: 'git commit' } }),
+    );
+  const soon = ask();
+  assert.equal(soon.status, 2);
+  assert.match(soon.output, /asked: \n/);
+  assert.equal(read(copy), 'Old\n');
+
+  const past = new Date(Date.now() - 1000 * 60 * 61);
+  utimesSync(join(dir, `${copy}.checked`), past, past);
+  assert.match(ask().output, new RegExp(`asked: ${url}\n`));
+  assert.equal(read(copy), 'New\n');
 });
 
 test('the guard knows a subagent from its own transcript, and another repository', () => {

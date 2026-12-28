@@ -85,6 +85,9 @@ const takeOut = (files) =>
     return [{ file, done: 'text taken out' }];
   });
 
+/** The file with the rules, whether it is there or not. @param {import('../types/index.js').SoloConfig} config */
+export const guideNamed = (config) => settingsOf(config).guide;
+
 /** The file with the rules, when agents are to follow it and it is there. @param {import('../types/index.js').SoloConfig} config */
 export function guideOf(config) {
   const { guide } = settingsOf(config);

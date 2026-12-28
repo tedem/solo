@@ -437,7 +437,15 @@ agents: { guard: false },
 - `CONTRIBUTING.md`, or the file in `guide`, after each message of yours
 - The `CONTRIBUTING.md` of another repository on GitHub that it links to, once in a conversation, and again when it has changed or the conversation was summarized
 
-Solo fetches the linked file, looks for a new version at most once an hour, and keeps a copy in `node_modules/.cache/solo/`. One that it can't fetch, such as that of a private repository, isn't asked for. For Claude Code, the transcript of the conversation says what it read. For the others, Solo notes in the same folder which lines of the rules a tool showed them, and nothing else of the conversation. An agent that never tells what its tools showed may go on after three refusals. A commit in another repository isn't held to the rules of this one. Solo sees that a file was read, not how carefully, and doesn't hold back other texts, such as documentation.
+Solo fetches the linked file, looks for a new version at most once an hour, and keeps a copy in `node_modules/.cache/solo/`. One that it can't fetch, such as that of a private repository, isn't asked for. After you change the shared rules, fetch them at once:
+
+```bash
+npx solo rules
+```
+
+For each link, it says whether the copy was updated, was already up to date, or couldn't be downloaded, and where it is. A copy that couldn't be downloaded stays as it was, and the command ends with an error. The command also gets what was just pushed: GitHub may serve the old file of a branch for five minutes, so Solo asks for the newest commit first.
+
+For Claude Code, the transcript of the conversation says what it read. For the others, Solo notes in the same folder which lines of the rules a tool showed them, and nothing else of the conversation. An agent that never tells what its tools showed may go on after three refusals. A commit in another repository isn't held to the rules of this one. Solo sees that a file was read, not how carefully, and doesn't hold back other texts, such as documentation.
 
 **The hooks stay on.** Solo stops `--no-verify` (and `-n`, where it means the same), `SOLO=0`, and another `core.hooksPath`, and tells the agent to correct what the hooks refuse. With `limits: true` too, it also stops `git push` and turning signing off, such as with `--no-gpg-sign`. In your own terminal you skip them as before.
 

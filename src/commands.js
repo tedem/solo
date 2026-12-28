@@ -5,7 +5,7 @@ import { availableParallelism } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGuards } from './agent-hooks.js';
-import { guideOf, writeAgents } from './agents.js';
+import { guideNamed, guideOf, writeAgents } from './agents.js';
 import { quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
@@ -19,6 +19,7 @@ import {
   count,
   good,
   isHeaded,
+  plain,
   print,
   problem,
   progress,
@@ -32,6 +33,7 @@ import { fitted } from './project.js';
 import { checkProtected, commandsFor, filesBetween, pushedFiles, readPushed } from './push.js';
 import { namedRange, readPullRequest, readRange, squashed } from './range.js';
 import { checkTags, release as showRelease } from './release.js';
+import { refreshRules } from './reading.js';
 import { readReport } from './reports.js';
 import { runStaged } from './staged.js';
 import { allTexts, changedTexts, checkTexts, fixTexts, readTexts, textPaths } from './text.js';
@@ -235,6 +237,35 @@ export async function agents() {
   print(`${written.map(({ file, done }) => row('good', file, done, room)).join('\n')}\n`);
 
   return 0;
+}
+
+/** Fetches the rules the project's own link to, without the wait that the guard keeps between two looks. */
+export async function rules() {
+  const guide = guideNamed(await readConfig());
+
+  if (!existsSync(guide)) {
+    throw new Error(`there is no ${guide || 'file in agents.guide'} here to look for links in`);
+  }
+
+  const all = await refreshRules(guide, true);
+
+  if (all.length === 0) {
+    print(`${row('good', guide, 'links to no CONTRIBUTING.md on GitHub')}\n`);
+    return 0;
+  }
+
+  const said = { updated: 'updated', current: 'already up to date' };
+  const names = all.map(({ link: { owner, name } }) => `${owner}/${name}`);
+  const room = roomFor(names);
+  const lines = all.flatMap(({ copy, done, reason }, index) => [
+    done === 'failed'
+      ? row('bad', names[index], `not downloaded: ${reason}`, room)
+      : row('good', names[index], said[done], room),
+    plain(done !== 'failed' ? copy : existsSync(copy) ? `${copy}, left as it was` : 'no copy yet'),
+  ]);
+  print(`${lines.join('\n')}\n`);
+
+  return all.some(({ done }) => done === 'failed') ? 1 : 0;
 }
 
 /** Shows the next release. @param {string[]} args */
