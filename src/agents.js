@@ -55,7 +55,7 @@ export function guideOf(config) {
 function textSteps(rules, file, command) {
   return [
     rules
-      ? `First read what \`${rules}\` and the rules it links to say about writing, each time, and not from memory.`
+      ? `First read \`${rules}\` and the rules it links to, in full, as step 1 for commit messages says, and not from memory.`
       : `First read \`text\` in \`${file}\`, each time, and not from memory.`,
     "Write the text, then read it yourself, line by line, against these rules, and correct what doesn't follow them. Do this before you run a tool.",
     `Only then check each Markdown or text file with Solo. It's an extra safeguard and doesn't see every mistake. For code comments, your own reading is the only check:\n\n   \`\`\`bash\n   ${command} text README.md\n   \`\`\``,
@@ -75,12 +75,12 @@ function instructions(config) {
   const source = rules || file;
   const steps = [
     rules
-      ? `Read \`${rules}\` first, each time, and not from memory. Read the rules it links to as well. What it says about commits goes before your own habits and before this list.`
+      ? `Read \`${rules}\` first, from the first line to the last, each time, and not from memory. Where it links to other rules, read those in full too, in their current version, once in each conversation, and again after it was summarized. Where a rule sends you to another section or file, read that and do what it says. All of these rules go before your own habits and before this list.`
       : `Read \`commitMessage\` in \`${file}\` first, each time, and not from memory.`,
     'List the files of the commit with `git diff --cached --stat`. When they do two different things, propose two commits.',
     'Choose the type by what the change does for the people who use the project, not by which files it touches.',
     `Stay consistent across the whole project: The same kind of change gets the same type, the same words, and the same form every time. Compare with \`git log --oneline -20\`. Where an old message and \`${source}\` differ, \`${source}\` is right.`,
-    `Write the message, then read it yourself, subject and body, line by line against \`${source}\`, and correct what doesn't follow it. Do this before you run a tool.`,
+    `Write the message, then read it yourself, subject and body, line by line against \`${source}\`${rules && ' and the rules it links to'}, and correct what breaks a rule. Do this before you run a tool.`,
     `Only then check it with Solo and the files of the commit. Solo is an extra safeguard and doesn't see every mistake: A message that passes isn't right for that reason alone. Propose only one that passes both your own reading and Solo:\n\n   \`\`\`bash\n   echo "fix: keep theme on reload" | COMMIT_FILES="src/theme.js test/theme.test.js" ${command} commit-msg\n   \`\`\``,
     "When Solo refuses it, correct the message, or split the commit, and read it yourself again. Don't reword around a rule.",
     `When you propose the message, ${REPORT} Say that it follows the rules only after both your own reading and Solo.`,

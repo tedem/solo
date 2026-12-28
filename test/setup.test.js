@@ -328,7 +328,11 @@ test('agents are told to read the rules, in the files each of them reads', () =>
   const text = read('AGENTS.md');
   assert.match(text, /^# Mine\n\nKeep \$& this\.\n\n<!-- solo:start/);
   assert.match(text, /1\. Read `CONTRIBUTING\.md` first/);
-  assert.match(text, /read it yourself[^\n]*against `CONTRIBUTING\.md`[^\n]*\n\d\. Only then check it with Solo/);
+  assert.match(
+    text,
+    /read it yourself[^\n]*against `CONTRIBUTING\.md` and the rules it links to[^\n]*\n\d\. Only then check it with Solo/,
+  );
+  assert.match(text, /1\. Read[^\n]*from the first line to the last[^\n]*links to other rules, read those in full too/);
   assert.match(text, /consistent across the whole project/);
   assert.match(text, /npx solo commit-msg/);
   assert.match(text, /Leave out lines that credit an AI agent/);
@@ -362,7 +366,7 @@ test('agents say what they read and checked, and read texts themselves too', () 
   solo('agents');
   const text = read('AGENTS.md');
   assert.match(text, /## Commit messages[^]*## Texts[^]*## What you leave to a person/);
-  assert.match(text, /1\. First read what `CONTRIBUTING\.md` and the rules it links to say about writing/);
+  assert.match(text, /1\. First read `CONTRIBUTING\.md` and the rules it links to, in full/);
   assert.match(text, /\n2\. Write the text, then read it yourself[^\n]*\n3\. Only then check/);
   assert.match(text, /npx solo text README\.md/);
   assert.match(text, /\n5\. When you're done, say which rules you read/);
