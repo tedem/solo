@@ -366,7 +366,7 @@ It asks for the type, the subject, the reason, and what breaks, checks the messa
 npx solo agents
 ```
 
-It writes what an AI agent has to do before it proposes a commit message: read `CONTRIBUTING.md`, choose the type by its rules, stay consistent across the project, read its own message against the rules and correct it, and only then check it with Solo. With the `strict` style, also to leave out lines that credit an agent. The check is an extra safeguard and doesn't replace the reading. With `agents: true`, each `npm install` writes it too, except in a CI.
+It writes what an AI agent has to do before it proposes a commit message: read `CONTRIBUTING.md`, choose the type by its rules, stay consistent across the project, read its own message against the rules and correct it, only then check it with Solo, and say what it read, corrected, and didn't check. With the `strict` style, also to leave out lines that credit an agent. The check is an extra safeguard and doesn't replace the reading. With `agents: true`, each `npm install` writes it too, except in a CI.
 
 The text goes to `AGENTS.md` at the top of the repository, which Codex, Cursor, GitHub Copilot, Windsurf, Zed, and many others read. `CLAUDE.md` and `GEMINI.md` only import it, so there is one text for all.
 

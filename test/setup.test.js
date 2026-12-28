@@ -351,6 +351,13 @@ test('agents are told to read the rules, in the files each of them reads', () =>
   assert.doesNotMatch(run(process.execPath, [BIN, 'commit-msg'], 'Added\n').output, /The rules are in/);
 });
 
+test('agents say what they read and checked', () => {
+  write('CONTRIBUTING.md', 'Rules\n');
+  config('{ agents: true }');
+  solo('agents');
+  assert.match(read('AGENTS.md'), /\n8\. When you propose the message, say which rules you read/);
+});
+
 test('the guard stops Claude Code from skipping the hooks', () => {
   const ask = (/** @type {string} */ command) =>
     run(

@@ -58,6 +58,7 @@ function instructions(config) {
     `Write the message, then read it yourself, subject and body, line by line against \`${source}\`, and correct what doesn't follow it. Do this before you run a tool.`,
     `Only then check it with Solo and the files of the commit. Solo is an extra safeguard and doesn't see every mistake: A message that passes isn't right for that reason alone. Propose only one that passes both your own reading and Solo:\n\n   \`\`\`bash\n   echo "fix: keep theme on reload" | COMMIT_FILES="src/theme.js test/theme.test.js" ${command} commit-msg\n   \`\`\``,
     "When Solo refuses it, correct the message, or split the commit, and read it yourself again. Don't reword around a rule.",
+    "When you propose the message, say which rules you read, what you corrected in your own reading, what Solo found, and what you didn't check. Say that it follows the rules only after both your own reading and Solo.",
     isGuarded(config) || hasLimits(config)
       ? "Don't skip the hooks with `--no-verify` or `SOLO=0`. When they have to be skipped, ask the person to run the command."
       : "Don't skip the hooks with `--no-verify` or `SOLO=0` unless the person asks for it.",
