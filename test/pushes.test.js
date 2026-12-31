@@ -190,12 +190,20 @@ test('commands before a push in a linked worktree have their own repositories', 
   assert.equal(git('config', 'core.bare').output, 'false\n');
 });
 
-test('a push that only deletes runs no commands', () => {
+test('a push that only deletes runs no commands, and one that takes files away runs theirs', () => {
   config("{ commitMessage: false, prePush: 'exit 3' }");
   solo('init');
   withRemote();
   git('push', '-q', '--no-verify', 'origin', 'main', 'main:feat/a');
   assert.equal(git('push', 'origin', ':feat/a').status, 0);
+
+  config("{ commitMessage: false, prePush: { run: 'exit 3', files: 'src/**' } }");
+  mkdirSync(join(dir, 'src'));
+  write('src/a.js', '1\n');
+  git('add', '-A');
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  git('push', '-q', '--no-verify', 'origin', 'main:feat/a');
+  assert.match(git('push', '-f', 'origin', 'HEAD~1:refs/heads/feat/a').output, /✕ exit 3/);
 });
 
 test('a signature that Git is asked to show is no part of what is read', () => {

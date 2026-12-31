@@ -91,7 +91,12 @@ export function pushedFiles(pushed) {
       return undefined;
     }
 
-    files.push(...filesBetween(known, id));
+    // A push that rewrites a branch also takes away what was there, so both ends count, not where they part.
+    files.push(
+      ...(known === before && askGit('merge-base', before, id) !== before
+        ? askGit('diff', '--name-only', '--no-renames', '-z', before, id).split('\0').filter(Boolean)
+        : filesBetween(known, id)),
+    );
   }
 
   return pushed.length > 0 ? files : undefined;
