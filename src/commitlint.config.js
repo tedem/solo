@@ -12,6 +12,49 @@ const STYLES = {
   strict: '@tedem/commitlint-plugin-radar/config/strict',
 };
 
+/** Solo's own rule, beside those of the sets. */
+const BREAKING = 'breaking-change-form';
+
+/**
+ * Whether the message says that something breaks, but not in the form that counts: `solo release` would then give the
+ * release too low a version. Only where a footer may stand: at the start of a paragraph, or after another footer.
+ *
+ * @param {string} raw
+ */
+function misformsBreaking(raw) {
+  const lines = raw.split('\n');
+
+  // It counts already, by the mark or by a right footer.
+  if (/^\w+(?:\([^)]*\))?!: /.test(raw) || /^BREAKING[ -]CHANGE:\s+\S/m.test(raw)) {
+    return false;
+  }
+
+  return lines.some((line, index) => {
+    const before = lines[index - 1] ?? 'x';
+    const opens = before.trim() === '' || /^(?:[\w-]+|BREAKING CHANGE)(?:: | #)/.test(before);
+    const [word] = /^breaking[ -]changes?/i.exec(line) ?? [];
+
+    if (index === 0 || !opens || !word) {
+      return false;
+    }
+
+    const rest = line.slice(word.length);
+
+    // A sentence may open with these words, so in lowercase only the colon tells. "Breaking changes: none" is fine.
+    return (word === word.toUpperCase() || rest.startsWith(':')) && !/^:\s*(?:no|none)\b\W*$/i.test(rest);
+  });
+}
+
+/**
+ * Whether `COMMIT_SKIP` names Solo's own rule, or all. The name is taken out, since radar stops at one it doesn't know.
+ */
+function skipsBreaking() {
+  const names = (process.env.COMMIT_SKIP ?? '').split(/[\s,]+/).filter(Boolean);
+  process.env.COMMIT_SKIP = names.filter((name) => name !== BREAKING).join(',');
+
+  return names.includes('all') || names.includes(BREAKING);
+}
+
 /**
  * Where a package or a file named in the config is, for the project that installed it:
  * commitlint would look beside itself.
@@ -69,13 +112,29 @@ export default async () => {
     own === undefined ? [] : /** @type {string[]} */ ([own].flat()).map((name) => inProject(name, 'config') ?? name);
   const base = style ?? (own === undefined ? 'strict' : undefined);
 
-  const rules = base === 'strict' ? withOneLength(settings.rules) : settings.rules;
+  const rules = {
+    ...(base ? { [BREAKING]: [2, 'always'] } : {}),
+    ...(base === 'strict' ? withOneLength(settings.rules) : settings.rules),
+  };
+  const skipped = skipsBreaking();
+  /** @type {any[]} */
+  const plugins = await Promise.all([settings.plugins ?? []].flat().map(load));
 
   return {
     formatter: fileURLToPath(new URL('message-report.js', import.meta.url)),
     ...settings,
-    ...(rules ? { rules } : {}),
-    ...(settings.plugins ? { plugins: await Promise.all([settings.plugins].flat().map(load)) } : {}),
+    rules,
+    plugins: [
+      ...plugins,
+      {
+        rules: {
+          [BREAKING]: (/** @type {{ raw?: string }} */ { raw = '' }) => [
+            skipped || !misformsBreaking(raw),
+            'write "BREAKING CHANGE: ..." in capitals, with a colon and what breaks',
+          ],
+        },
+      },
+    ],
     extends: [...(base ? [STYLES[base]] : []), ...sets],
   };
 };

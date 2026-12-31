@@ -42,6 +42,7 @@ const HINTS = {
   'header-max-length': 'Say it shorter. Details go in the body, after an empty line.',
   // The one of radar, which leaves out the "(#12)" of a squash merge.
   'header-length': 'Say it shorter. Details go in the body, after an empty line.',
+  'breaking-change-form': 'Otherwise the next release gets the version of a small change.',
   'issue-footer': 'It goes last, after an empty line. "Closes" settles the issue, "Refs" only points to it.',
   'breaking-change-capital': 'A phrase, such as "new names for all keys", may stay in lowercase.',
   'numbers-in-words': 'A guess from the words alone. Leave it when it is a name or a measurement.',

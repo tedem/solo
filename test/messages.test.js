@@ -86,3 +86,41 @@ test('a breaking change has a footer, with "!" or without', () => {
   config(`{ commitMessage: { rules: { 'breaking-change-footer': [0] } } }`);
   assert.equal(check('feat!: rename page').status, 0);
 });
+
+test('a footer for a breaking change that nobody would read as one is refused', () => {
+  begin();
+  const check = (/** @type {string} */ body) =>
+    run(process.execPath, [BIN, 'commit-msg'], `feat: rename page\n\n${body}\n`);
+
+  for (const style of ['conventional', 'strict']) {
+    config(`{ commitMessage: { style: '${style}' } }`);
+
+    for (const wrong of [
+      'BREAKING CHANGE all keys have new names.',
+      'Breaking change: all keys have new names.',
+      'BREAKING CHANGES: all keys have new names.',
+      'Closes #12\nBREAKING CHANGE all keys have new names',
+      'Refs: #12\nbreaking-change: all keys have new names',
+    ]) {
+      assert.match(check(wrong).output, /breaking-change-form/, wrong);
+    }
+
+    for (const right of [
+      'BREAKING CHANGE: all keys have new names',
+      'BREAKING-CHANGE: all keys have new names',
+      'Breaking changes are listed in the guide.',
+      'Breaking changes: none',
+      'Breaking changes:\n\n- keys\n\nBREAKING CHANGE: all keys have new names',
+      'The guide now says what a\nBREAKING CHANGE footer is for.',
+    ]) {
+      assert.doesNotMatch(check(right).output, /breaking-change-form/, right);
+    }
+  }
+
+  env.COMMIT_SKIP = 'breaking-change-form';
+  const skipped = check('BREAKING CHANGE all keys have new names.');
+  delete env.COMMIT_SKIP;
+  assert.equal(skipped.status, 0, skipped.output);
+  config("{ commitMessage: { rules: { 'breaking-change-form': [0] } } }");
+  assert.equal(check('BREAKING CHANGE all keys have new names.').status, 0);
+});

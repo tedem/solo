@@ -103,6 +103,8 @@ Each part is an option of its own. A check that isn't in the file doesn't run, e
 
 The rules of radar know the folders of a Laravel app. In any other project, `solo init` finds the folders of your code and names them in `type-fits-files`; add a new one there, or a `feat` or `fix` that changes only that folder is refused. In a project without code yet, `init` leaves the rule off, for you to turn on later.
 
+In every style, the footer of a breaking change is `BREAKING CHANGE: ...`: Without its colon or its capitals nobody reads it as one, and `solo release` would count a smaller change. The rule is Solo's own, `breaking-change-form`.
+
 To go without the rules of radar, choose `conventional`. To go without one of them, turn it off with `[0]`, or make it a warning with `1`. To use another set of rules, name it in `extends`, as commitlint does: It takes the place of the style, or goes over one you name too. Other commitlint plugins go beside Solo's: Install the package and name it, or write the rule in the file:
 
 ```js
@@ -135,7 +137,7 @@ Beside `style`, it takes commitlint's own settings: `rules`, `plugins`, `extends
 
 ### Skip a rule once
 
-A rule can be wrong about one message. Name it in `COMMIT_SKIP`, and the other rules still hold; the name is at the end of each problem. Several are separated by commas, and `all` skips every rule of radar:
+A rule can be wrong about one message. Name it in `COMMIT_SKIP`, and the other rules still hold; the name is at the end of each problem. Several are separated by commas, and `all` skips every rule of radar and of Solo:
 
 ```bash
 COMMIT_SKIP=code-in-backticks git commit
