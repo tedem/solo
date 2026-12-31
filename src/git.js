@@ -1,4 +1,51 @@
 import { spawnSync } from 'node:child_process';
+import { join, relative, resolve } from 'node:path';
+
+/** What tells Git where a repository is, whatever folder it runs in. Git gives it to a hook in a linked worktree. */
+const PLACES = [
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_IMPLICIT_WORK_TREE',
+  'GIT_INDEX_FILE',
+  'GIT_PREFIX',
+  'GIT_COMMON_DIR',
+  'GIT_OBJECT_DIRECTORY',
+  'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_SHALLOW_FILE',
+  'GIT_GRAFT_FILE',
+];
+
+/**
+ * The environment for a command of the project: A test that makes a repository of its own would write to this one
+ * otherwise.
+ */
+export const envOfCommands = () =>
+  Object.fromEntries(Object.entries(process.env).filter(([name]) => !PLACES.includes(name)));
+
+/**
+ * Runs what starts commands from the environment of Solo, which is then as in `envOfCommands`. An index of Git's own
+ * for this commit alone, as in `git commit <file>`, has to stay, since lint-staged adds to it. Its path is then one from
+ * here, so that a command in another repository doesn't find it: It fails there, but leaves this one as it is.
+ *
+ * @template Result
+ * @param {() => Promise<Result>} run
+ */
+export async function withoutPlaces(run) {
+  const kept = PLACES.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]]));
+  const index = process.env.GIT_INDEX_FILE;
+  const usual = join(askGit('rev-parse', '--absolute-git-dir'), 'index');
+  kept.forEach(([name]) => delete process.env[`${name}`]);
+
+  if (index !== undefined && resolve(index) !== resolve(usual)) {
+    process.env.GIT_INDEX_FILE = relative(process.cwd(), index);
+  }
+
+  try {
+    return await run();
+  } finally {
+    Object.assign(process.env, Object.fromEntries(kept));
+  }
+}
 
 /**
  * Keeps the signature of a commit out of what `git log` and `git show` print: Someone may have asked Git for it in

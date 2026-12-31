@@ -1,10 +1,10 @@
 // Pushes: their commands, protected branches, and the history.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { config, dir, env, git, read, solo, withRemote, write } from './repository.js';
+import { MAKES_REPOSITORY, config, dir, env, git, read, run, solo, withRemote, write } from './repository.js';
 
 test('a push waits for its commands, in order', () => {
   config(`{ commitMessage: false, prePush: ['echo one >> ran', 'exit 3', 'echo three >> ran'] }`);
@@ -173,6 +173,21 @@ test('a push leaves a clean history', () => {
   git('checkout', '-q', 'main');
   commit('feat: add last');
   assert.match(git('push').output, /✕ Git history/);
+});
+
+test('commands before a push in a linked worktree have their own repositories', () => {
+  config("{ commitMessage: false, prePush: 'node make.mjs' }");
+  write('make.mjs', MAKES_REPOSITORY);
+  solo('init');
+  withRemote();
+  const tree = join(dir, 'node_modules/tree');
+  git('worktree', 'add', '-q', '-b', 'feat/tree', tree);
+  symlinkSync(join(dir, 'node_modules'), join(tree, 'node_modules'));
+  const { status, output } = run('git', ['-C', tree, 'push', 'origin', 'feat/tree']);
+  assert.equal(status, 0, output);
+  assert.match(output, /✓ node make\.mjs/);
+  assert.equal(git('log', '--format=%s', 'feat/tree').output, 'chore: init\n');
+  assert.equal(git('config', 'core.bare').output, 'false\n');
 });
 
 test('a signature that Git is asked to show is no part of what is read', () => {

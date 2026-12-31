@@ -1,5 +1,6 @@
 import { stripVTControlCharacters } from 'node:util';
 import lintStaged from 'lint-staged';
+import { withoutPlaces } from './git.js';
 import { block, count, print, progress, reported, row } from './output.js';
 import { readReport } from './reports.js';
 
@@ -54,9 +55,12 @@ export async function runStaged(config, all) {
   let passed;
 
   try {
-    passed = await lintStaged(
-      { config, verbose: all },
-      { log: listen(false), debug: listen(false), warn: listen(true), error: listen(true) },
+    // lint-staged gives its commands the environment as it is.
+    passed = await withoutPlaces(() =>
+      lintStaged(
+        { config, verbose: all },
+        { log: listen(false), debug: listen(false), warn: listen(true), error: listen(true) },
+      ),
     );
   } finally {
     stop?.();

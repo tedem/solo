@@ -68,6 +68,19 @@ export function files(files) {
 // Put together here, so that this file holds no secret itself.
 export const TOKEN = `ghp_${'a1B2'.repeat(9)}`;
 
+/** A command that makes a repository of its own, as a test of a project may, and a commit in it. */
+export const MAKES_REPOSITORY = `import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const cwd = mkdtempSync(join(tmpdir(), 'solo-own-'));
+const git = (...args) => execFileSync('git', args, { cwd });
+git('init', '-q');
+git('-c', 'user.name=Own', '-c', 'user.email=own@example.com', 'commit', '-q', '--allow-empty', '-m', 'own');
+rmSync(cwd, { recursive: true, force: true });
+`;
+
 /** Makes a remote, and pushes `main` to it. */
 export function withRemote() {
   const remote = join(dir, 'node_modules/remote.git');

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
-import { askGit, git } from './git.js';
+import { askGit, envOfCommands, git } from './git.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
 import { removeLeftovers } from './leftovers.js';
@@ -638,7 +638,7 @@ async function runCommands(commands, all, room, passed) {
           stdio: ['ignore', 'pipe', 'pipe'],
           env: {
             ...(process.stdout.isTTY && !process.env.NO_COLOR ? { FORCE_COLOR: '1' } : {}),
-            ...process.env,
+            ...envOfCommands(),
             ...(process.stdout.isTTY ? { COLUMNS: `${roomInBlock()}` } : {}),
           },
         }),

@@ -1,9 +1,9 @@
 // What is checked in a commit besides its message and its texts.
 import assert from 'node:assert/strict';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { TOKEN, begin, config, dir, env, git, read, run, solo, write } from './repository.js';
+import { MAKES_REPOSITORY, TOKEN, begin, config, dir, env, git, read, run, solo, write } from './repository.js';
 
 test('staged files go through their commands, and unstaged work stays', () => {
   write(
@@ -389,4 +389,35 @@ test('added lines are read the same with any config of Git', () => {
   git('update-index', '--add', '--cacheinfo', `120000,${blob('a.md')},link`);
   const { status, output: passes } = solo('pre-commit');
   assert.equal(status, 0, passes);
+});
+
+test('staged commands in a linked worktree have their own repositories', () => {
+  config("{ commitMessage: false, staged: { '*.txt': 'node make.mjs', '*.css': 'node end.mjs' } }");
+  write('make.mjs', MAKES_REPOSITORY);
+  write('end.mjs', "import { appendFileSync } from 'node:fs';\nappendFileSync(process.argv[2], 'end\\n');\n");
+  solo('init');
+  git('add', '-A');
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  const tree = join(dir, 'node_modules/tree');
+  git('worktree', 'add', '-q', '-b', 'feat/tree', tree);
+  symlinkSync(join(dir, 'node_modules'), join(tree, 'node_modules'));
+  const inTree = (/** @type {string[]} */ ...args) => run('git', ['-C', tree, ...args]);
+  writeFileSync(join(tree, 'a.css'), 'a\n');
+  writeFileSync(join(tree, 'b.txt'), 'b\n');
+  inTree('add', 'a.css', 'b.txt');
+
+  for (const args of [
+    ['-m', 'one', 'a.css'],
+    ['-m', 'two'],
+  ]) {
+    const { status, output } = inTree('commit', ...args);
+    assert.equal(status, 0, output);
+    assert.match(output, /✓ Staged files/);
+  }
+
+  assert.equal(inTree('log', '--format=%s').output, 'two\none\nx\n');
+  assert.equal(inTree('show', 'HEAD~1:a.css').output, 'a\nend\n', 'what the command wrote is in the commit');
+  assert.equal(inTree('show', '--format=', '--name-only').output, 'b.txt\n');
+  assert.equal(inTree('status', '--porcelain').output, '');
+  assert.equal(git('config', 'core.bare').output, 'false\n');
 });
