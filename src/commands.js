@@ -368,20 +368,27 @@ function halfStagedInFirstCommit() {
   return git('diff', '--name-only', '-z').stdout.split('\0').filter(Boolean);
 }
 
-/** Checks what is pushed, then runs the commands that must pass, and stops at the first that doesn't. */
-export async function prePush() {
+/**
+ * Checks what is pushed, then runs the commands that must pass, and stops at the first that doesn't.
+ *
+ * @param {string[]} args The remote and its address, when Git runs the hook.
+ */
+export async function prePush(args) {
   const config = await readConfig();
   // Git gives the hook what is pushed; typed by hand there is nothing to read.
   const reads =
     config.tags ||
     config.protect ||
     config.history ||
+    (config.prePush && args.length > 0) ||
     [config.prePush].flat().some((entry) => typeof entry === 'object');
   // Read as it comes: Git may still be writing, and a read in one go would fail then.
   const pushed = readPushed(reads && !process.stdin.isTTY ? await readAll(process.stdin) : '');
   const { tags, found } = checkTags(config, pushed);
   const refused = checkProtected(config.protect, pushed);
-  const commands = commandsFor(config.prePush, () => pushedFiles(pushed));
+  // A push that only deletes brings nothing they could look at.
+  const deletes = pushed.length > 0 && pushed.every(({ id }) => id === '');
+  const commands = deletes ? [] : commandsFor(config.prePush, () => pushedFiles(pushed));
   const fresh = config.history ? newCommits(pushed) : [];
   const open = config.history ? openBranches(historySettings(config), pushed) : [];
   const room = roomFor([

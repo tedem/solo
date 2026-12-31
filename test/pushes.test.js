@@ -1,10 +1,10 @@
 // Pushes: their commands, protected branches, and the history.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MAKES_REPOSITORY, config, dir, env, git, read, run, solo, withRemote, write } from './repository.js';
+import { BIN, MAKES_REPOSITORY, config, dir, env, git, read, run, solo, withRemote, write } from './repository.js';
 
 test('a push waits for its commands, in order', () => {
   config(`{ commitMessage: false, prePush: ['echo one >> ran', 'exit 3', 'echo three >> ran'] }`);
@@ -190,6 +190,14 @@ test('commands before a push in a linked worktree have their own repositories', 
   assert.equal(git('config', 'core.bare').output, 'false\n');
 });
 
+test('a push that only deletes runs no commands', () => {
+  config("{ commitMessage: false, prePush: 'exit 3' }");
+  solo('init');
+  withRemote();
+  git('push', '-q', '--no-verify', 'origin', 'main', 'main:feat/a');
+  assert.equal(git('push', 'origin', ':feat/a').status, 0);
+});
+
 test('a signature that Git is asked to show is no part of what is read', () => {
   config('{ history: { unsigned: false } }');
   solo('init');
@@ -218,4 +226,15 @@ test('a word that only begins like a mark is no unfinished commit', () => {
   unfinished.push('fix: tmp hack', 'temp commit', 'tmp - save', 'tmp(api): add route');
   unfinished.forEach(commit);
   assert.equal([...git('push').output.matchAll(/isn't finished/g)].length, unfinished.length);
+});
+
+test('the hook waits for all that Git writes to it', async () => {
+  config("{ commitMessage: false, prePush: 'echo ok' }");
+  git('commit', '-q', '--no-verify', '--allow-empty', '-m', 'x');
+  const id = git('rev-parse', 'HEAD').output.trim();
+  const child = spawn(process.execPath, [BIN, 'pre-push', 'origin', 'url'], { cwd: dir, env });
+  child.stdin.write(`refs/heads/main ${id} refs/heads/main ${'0'.repeat(40)}\n`);
+  // Longer than Solo takes to start.
+  setTimeout(() => child.stdin.end(), 1500);
+  assert.equal(await new Promise((resolve) => child.on('close', resolve)), 0);
 });
