@@ -13,8 +13,6 @@ import { askGit, gitBytes } from './git.js';
  * @typedef {{ name: string, text: string, hint: string, stops: boolean, fix?: { range: readonly [number, number], text: string } }} Found
  */
 
-const STYLES = ['basic', 'strict'];
-
 const FILES = ['*.md', '*.markdown', '*.txt'];
 
 /** Written by others, kept as they are for a test, or read by programs. */
@@ -52,14 +50,6 @@ export function textSettings({ text: setting }) {
   const own = typeof setting === 'object' ? setting : {};
   const rc = own.textlintrc === false ? '' : typeof own.textlintrc === 'string' ? own.textlintrc : foundTextlintrc();
   const { style = 'basic' } = own;
-
-  if (!STYLES.includes(style)) {
-    throw new Error(`text.style is ${style}, not one of: ${STYLES.join(', ')}`);
-  }
-
-  if (own.english !== undefined && typeof own.english !== 'boolean' && !Array.isArray(own.english)) {
-    throw new Error('text.english takes true, false, or a list of globs');
-  }
 
   return {
     ...own,
@@ -216,10 +206,6 @@ async function checksOf({ solo, style, checks: own = {} }) {
   const checks = !solo ? {} : style === 'strict' ? { ...known } : { ...BASIC };
 
   for (const [name, setting] of Object.entries(own)) {
-    if (!Object.hasOwn(known, name) && !(typeof setting === 'object' && setting.pattern)) {
-      throw new Error(`text.checks has no check ${name} (known: ${Object.keys(known).join(', ')})`);
-    }
-
     const level = typeof setting === 'object' ? setting.level : setting === true ? undefined : setting;
 
     if (level === false) {

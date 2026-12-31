@@ -121,12 +121,12 @@ test('texts: Checks can be turned off, changed, and added, and files chosen', ()
   assert.match(own.output, /! say "screen" in a\.md:1 text: page/);
   assert.equal(solo('text', '--fix', 'a.md').status, 0);
   assert.equal(read('a.md'), 'Go to the ACME page.\n');
+  assert.match(solo('text', '--all').output, /takes --fix and names of files/);
 
   config(`{ text: { checks: { repeated: false } } }`);
-  assert.match(solo('text').output, /text\.checks has no check repeated \(known: repeatedWords, /);
+  assert.match(solo('text').output, /text\.checks has nothing named repeated \(known: repeatedWords, /);
   config(`{ text: { style: 'house' } }`);
-  assert.match(solo('text').output, /text\.style is house, not one of: basic, strict/);
-  assert.match(solo('text', '--all').output, /takes --fix and names of files/);
+  assert.match(solo('text').output, /text\.style is "house", not "basic" or "strict"/);
 });
 
 test('texts: `--fix` keeps the line ends and the first mark of a file, and works in `staged`', () => {

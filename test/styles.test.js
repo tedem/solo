@@ -24,7 +24,7 @@ test('the rules of radar come with the package, and the config changes them', ()
   assert.equal(check('feat(web): added page').status, 0);
 
   config(`{ commitMessage: { style: 'copyedit' } }`);
-  assert.match(check('feat: add page').output, /not one of: conventional, radar, strict/);
+  assert.match(check('feat: add page').output, /not "conventional", "radar", or\s+"strict"/);
 
   config(`{ commitMessage: { style: 'conventional' } }`);
   assert.equal(check('feat(web): added the page').status, 0);

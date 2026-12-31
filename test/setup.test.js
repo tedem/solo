@@ -187,8 +187,110 @@ test('a mistake in the config is said, and stops the commit', () => {
   config(`{ commitMessage: { style: 'loose' } }`);
   const refused = run(process.execPath, [BIN, 'commit-msg'], 'feat: add page');
   assert.notEqual(refused.status, 0);
-  assert.match(refused.output, /style is loose/);
+  assert.match(refused.output, /style is "loose"/);
   assert.equal(solo('nothing').status, 1);
+});
+
+test('mistakes in the settings of a check are said all at once', () => {
+  config(`{
+    commitMessage: { rule: {}, rules: { 'type-enum': 'x', 'body-empty': [3, 'alway'] }, ignores: 'wip', plugins: 5 },
+    secrets: { ignored: ['*.md'], patterns: { 'GitHub tokn': false, 'Acme key': 'acme' } },
+    debug: { patterns: { mine: { files: '*.js' } } },
+    todos: { pattern: 'LATER' },
+    lockfile: 'yes',
+    text: { files: '*.md', checks: { times: { level: 'warning' } } },
+    branch: { allow: ['main', 5, ''] },
+    conflicts: new Map([['ignore', []]]),
+    staged: { '*.js': ['eslint', 5], '*.css': { title: 'x' } },
+    prePush: ['npm test', { files: '*.js' }, ''],
+    history: { merges: 'warning' },
+    release: { kinds: { features: 'feat' }, message: 'Release' },
+  }`);
+  const { status, output } = solo('pre-commit');
+  assert.equal(status, 1);
+  const said = output.replace(/\s+/g, ' ');
+
+  for (const mistake of [
+    'unknown key: commitMessage.rule (known: style, extends, rules, ',
+    'commitMessage.rules["type-enum"] is "x", not a list such as [2, "always"] or a function',
+    'commitMessage.rules["body-empty"][0] is 3, not 0, 1, or 2',
+    'commitMessage.rules["body-empty"][1] is "alway", not "always" or "never"',
+    'commitMessage.plugins is 5, not a string, a list of names and plugins, or an object with rules',
+    'conflicts is an object of another kind, not true, false, or an object with settings',
+    'branch.allow[2] is "", not a glob or a regular expression',
+    'staged["*.css"].task is undefined, not a function',
+    'commitMessage.ignores is "wip", not a list of functions',
+    'unknown key: secrets.ignored (known: ignore, files, patterns)',
+    'secrets.patterns has nothing named GitHub tokn (known: private key, ',
+    'secrets.patterns["Acme key"] is "acme", not a regular expression or false',
+    'debug.patterns.mine needs pattern',
+    'todos.pattern is "LATER", not a regular expression',
+    'lockfile is "yes", not true, false, or an object with settings',
+    'text.files is "*.md", not a list of globs',
+    'text.checks.times.level is "warning", not "stop", "warn", or false',
+    'branch.allow[1] is 5, not a glob or a regular expression',
+    'staged["*.js"][1] is 5, not a command, a function, or a list of commands',
+    'prePush[1] needs run',
+    'prePush[2] is "", not a command or an object with settings',
+    'history.merges is "warning", not "stop", "warn", or false',
+    'release.kinds.features is "feat", not a list of strings',
+    'release.message is "Release", not a function',
+  ]) {
+    assert.ok(said.includes(mistake), `${mistake}\nin: ${output}`);
+  }
+});
+
+test('the settings of a promise are checked too, and an instance of a class is no config', () => {
+  config(`Promise.resolve({ fileSize: 'big' })`);
+  assert.match(solo('pre-commit').output, /fileSize is "big"/);
+  config(`(async () => ({ commitMessage: false, fileSize: '5 MB' }))()`);
+  assert.equal(solo('pre-commit').status, 0);
+  config(`new (class { get fileSize() { return 'big'; } })()`);
+  assert.match(solo('pre-commit').output, /solo\.config\.js must export a plain object by default/);
+});
+
+test('every setting passes in each form it has', () => {
+  config(`{
+    commitMessage: {
+      style: 'strict', extends: [], plugins: [], ignores: [() => false], defaultIgnores: true, helpUrl: '', $schema: 'x', parserPreset: Promise.resolve({}),
+      rules: { 'type-enum': [0], 'type-case': [2, 'always', 'lower-case'], 'body-empty': () => [0] },
+    },
+    secrets: { ignore: ['*.md'], files: ['*.key'], patterns: { 'GitHub token': false, 'Acme key': /acme/ } },
+    conflicts: { ignore: [] },
+    debug: { patterns: { 'console.log': false, a: /a/, b: { files: '*.js', pattern: /b/ }, c: { files: ['*.js'], pattern: /c/ } } },
+    todos: { pattern: /LATER/, issue: /#/ },
+    whitespace: { trailing: false, finalNewline: true, eol: false },
+    fileNames: false,
+    fileSize: { max: 5000 },
+    lockfile: undefined,
+    author: { emails: ['*@example.com', /@x/] },
+    text: {
+      style: 'basic', files: ['*.md'], english: ['*.en.md'], textlintrc: false,
+      checks: { times: true, ok: 'warn', days: false, months: { ignore: ['x', /y/] }, own: { pattern: /q/, message: 'x', replace: 'y', level: 'warn' } },
+    },
+    branch: { allow: ['main', /^x/], add: ['y'], words: 5, forks: false },
+    staged: {
+      '*.none': 'a', '*.no': ['a', () => 'b', ['c', () => 'd']], '*.not': () => ['a'], '*.nil': { title: 'a', task: () => {}, enabled: true },
+    },
+    prePush: ['a', { run: 'b', files: 'x', in: ['y'] }],
+    remember: true,
+    protect: { branches: ['main'], direct: true },
+    history: { merges: 'warn', unfinished: false, messages: 'stop', unsigned: false, unverified: false, branches: 'stop', pattern: /x/, main: ['main'], ignore: [] },
+    tags: { message: /x/, signed: true, version: false, name: true, keep: true, commit: true, verify: false },
+    pullRequest: true,
+    output: 'all',
+    commit: { types: { feat: 'new' }, body: false, breaking: true, issue: true },
+    release: { kinds: { features: ['feat'] }, message: () => 'x', prefix: '', notes: { feat: 'Added', docs: false }, verbs: { add: false, drop: 'Gone' } },
+  }`);
+  assert.equal(solo('pre-commit').status, 0, solo('pre-commit').output);
+
+  for (const other of [
+    `{ commitMessage: { extends: 'x' }, fileSize: '2 KB', prePush: { run: 'a' }, staged: () => [], text: { english: true } }`,
+    `{ commitMessage: false, fileSize: 5000, prePush: false, staged: false, tags: { message: false }, release: { verbs: true } }`,
+  ]) {
+    config(other);
+    assert.doesNotMatch(solo('pre-commit').output, /mistake/);
+  }
 });
 
 test('the hooks can be skipped, and a missing command is explained', () => {

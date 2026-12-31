@@ -174,7 +174,7 @@ test('a file over the size stops the commit', () => {
   git('add', '-A');
   assert.match(solo('pre-commit').output, /c\.txt is 0\.0 MB, over 2 KB fileSize/);
   config(`{ fileSize: 'big' }`);
-  assert.match(solo('pre-commit').output, /fileSize is big, not a size/);
+  assert.match(solo('pre-commit').output, /fileSize is "big", not true, false, a size such as "5 MB"/);
 });
 
 test('dependencies go with their lock file', () => {
@@ -324,7 +324,7 @@ test('whitespace: spaces, line ends, and the last newline', () => {
   );
   assert.match(solo('pre-commit').output, /3 problems/, 'a, c and e');
   config(`{ whitespace: { eol: 'cr' } }`);
-  assert.match(solo('pre-commit').output, /whitespace\.eol is cr/);
+  assert.match(solo('pre-commit').output, /whitespace\.eol is "cr", not "lf", "crlf", or false/);
 });
 
 test('names that differ only in capitals are found, in folders too', () => {

@@ -176,7 +176,7 @@ const hasNamed = (text) =>
   });
 
 /** @type {Record<string, RegExp | ((text: string) => boolean)>} */
-const SECRETS = {
+export const SECRETS = {
   'private key': /-----BEGIN (?:[A-Z]+ )*PRIVATE KEY(?: BLOCK)?-----/,
   // "untrusted comment: ... secret key" in base64, as Tauri and minisign write them.
   'signing key':
@@ -248,13 +248,12 @@ function conflicts(setting, source) {
 
 const UNITS = { B: 1, KB: 1000, MB: 1000 ** 2, GB: 1000 ** 3 };
 
+/** How a size is written: "5 MB", or a number of bytes. */
+export const SIZE = /^(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)?$/i;
+
 /** @param {string | number} size */
 function bytes(size) {
-  const [, number, unit = 'B'] = /^(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)?$/i.exec(`${size}`) ?? [];
-
-  if (number === undefined) {
-    throw new Error(`fileSize is ${size}, not a size such as "5 MB"`);
-  }
+  const [, number, unit = 'B'] = SIZE.exec(`${size}`) ?? [];
 
   return Number(number) * UNITS[/** @type {keyof typeof UNITS} */ (unit.toUpperCase())];
 }
@@ -481,10 +480,6 @@ function isFromFork() {
 function branch(setting) {
   const { allow = BRANCHES, add = [], words, forks = true } = settings(setting);
 
-  if (words !== undefined && !(Number.isInteger(words) && words > 0)) {
-    throw new Error(`branch.words is ${words}, not a number of words such as 5`);
-  }
-
   // On a pull request GitHub checks out a commit of its own, on no branch.
   const { GITHUB_HEAD_REF: ofPullRequest = '' } = process.env;
   const name =
@@ -524,7 +519,7 @@ const PHP = '**/*.php';
  *
  * @type {Record<string, { files: string | string[], except?: string[], pattern: RegExp }>}
  */
-const LEFTOVERS = {
+export const LEFTOVERS = {
   'console.log': {
     files: SCRIPTS,
     except: ['*.{mjs,cjs,mts,cts}', '**/{bin,scripts}/**'],
@@ -584,10 +579,6 @@ function debug(setting, source) {
 /** @param {true | import('../types/index.js').WhitespaceConfig} setting @param {Source} source @returns {Found[]} */
 function whitespace(setting, source) {
   const { ignore, trailing = true, finalNewline = true, eol = 'lf' } = settings(setting);
-
-  if (eol !== false && eol !== 'lf' && eol !== 'crlf') {
-    throw new Error(`whitespace.eol is ${String(eol)}, not 'lf', 'crlf', or false`);
-  }
 
   const ignored = matcher(ignore);
   // Two spaces at the end of a line break it in Markdown; a patch keeps the spaces of its lines.

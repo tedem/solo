@@ -42,6 +42,7 @@ src/
   hooks.js                 Writes the script of each hook, and points Git at them
   leftovers.js             Takes out what Solo wrote for AI agents up to version 0.6.0
   config.js                Reads `solo.config.js`
+  settings.js              What each setting may be, and what is said of one that is wrong
   commitlint.config.js     `commitMessage` in commitlint's own terms, with the styles
   message-report.js        What commitlint found, in Solo's words, and how to solve it
   checks.js                The quick checks before a commit
@@ -78,7 +79,7 @@ test/
 
 ## Code
 
-- **One config file:** Everything a project sets goes in `solo.config.js`. A new setting comes with its types in `types/index.d.ts`, tests, and its place in `README.md`. A key Solo doesn't know stays an error.
+- **One config file:** Everything a project sets goes in `solo.config.js`. A new setting comes with its types in `types/index.d.ts`, what it may be in `src/settings.js`, tests, and its place in `README.md`. A setting Solo doesn't know, or a value it can't use, stays an error.
 - **Simple output:** A check that passes prints one line. One that fails prints what is wrong and, where it is known, how to solve it, and nothing else, unless `output` asks for more. All of it goes through `src/output.js`, in plain words, without the names of the tools inside.
 - **Nothing lost:** `solo init` keeps the files and settings that are there, and a failed check leaves the person's work and message as they were.
 - **Few dependencies:** What Node.js can do needs no package. Every dependency is installed in each project that uses Solo.

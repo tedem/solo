@@ -17,11 +17,16 @@ export type Style =
  * commitlint's own settings (`rules`, `plugins`, `ignores`, `helpUrl`, and the rest), over a
  * style, or over sets of rules of your own in `extends`.
  */
-export interface CommitMessageConfig extends Omit<UserConfig, 'rules'> {
+export interface CommitMessageConfig extends Pick<
+  UserConfig,
+  'extends' | 'plugins' | 'ignores' | 'defaultIgnores' | 'helpUrl' | 'formatter' | 'parserPreset' | 'prompt'
+> {
   /** `strict` unless this or `extends` is set. With both, `extends` goes over the style. */
   style?: Style;
   /** commitlint's rules and those of plugins, over the style's. `[0]` turns one off. */
   rules?: Record<string, unknown>;
+  /** Where an editor finds the schema of a config that is shared with commitlint. Solo doesn't use it. */
+  $schema?: string;
 }
 
 export interface IgnoreConfig {

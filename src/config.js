@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isPlain, wrongSettings } from './settings.js';
 
 /** @typedef {import('../types/index.js').SoloConfig} SoloConfig */
 
@@ -13,38 +14,10 @@ export const foundConfig = (cwd = process.cwd()) => CONFIG_FILES.find((name) => 
 /** The name for a new one. @param {{ type?: string }} manifest */
 export const newConfig = ({ type }) => CONFIG_FILES[type === 'commonjs' ? 1 : 0];
 
-const KEYS = [
-  'commitMessage',
-  'secrets',
-  'conflicts',
-  'debug',
-  'todos',
-  'whitespace',
-  'fileNames',
-  'fileSize',
-  'lockfile',
-  'author',
-  'text',
-  'branch',
-  'staged',
-  'prePush',
-  'remember',
-  'protect',
-  'history',
-  'tags',
-  'pullRequest',
-  'output',
-  'commit',
-  'release',
-];
-
 /** Whether the messages are held to the strict style, which is the one without a setting. @param {SoloConfig} config */
 export const isStrict = ({ commitMessage = true }) =>
   commitMessage === true ||
   (commitMessage !== false && (commitMessage.style ?? (commitMessage.extends ? '' : 'strict')) === 'strict');
-
-/** Which commands show what they print. */
-const OUTPUTS = ['failed', 'all'];
 
 /** What package.json says of its `.js` files. @param {string} cwd */
 function typeOf(cwd) {
@@ -57,8 +30,8 @@ function typeOf(cwd) {
 
 /**
  * Reads `solo.config.js` in `cwd`, where Git runs hooks: the top of the repository. Without
- * the file everything keeps its default. An unknown key is an error, so a typo doesn't turn a
- * check off unseen.
+ * the file everything keeps its default. A setting Solo doesn't know is an error, so a typo doesn't
+ * turn a check off unseen.
  *
  * @param {string} [cwd]
  * @returns {Promise<SoloConfig>}
@@ -80,20 +53,21 @@ export async function readConfig(cwd = process.cwd()) {
     );
   }
 
-  const config = (await import(pathToFileURL(join(cwd, name)).href)).default;
+  // It may be a promise, as from an async function: Then what comes of it is the config.
+  const config = await (await import(pathToFileURL(join(cwd, name)).href)).default;
 
-  if (config === null || typeof config !== 'object' || Array.isArray(config)) {
-    throw new Error(`${name} must export an object by default`);
+  if (!isPlain(config)) {
+    throw new Error(`${name} must export a plain object by default`);
   }
 
-  const unknown = Object.keys(config).find((key) => !KEYS.includes(key));
-
-  if (unknown === 'agents') {
+  if ('agents' in config) {
     throw new Error(`Solo has no setting for agents anymore. Take it out of ${name}`);
   }
 
-  if (unknown !== undefined) {
-    throw new Error(`${name} has an unknown key: ${unknown} (known: ${KEYS.join(', ')})`);
+  const wrong = wrongSettings(config);
+
+  if (wrong.length > 0) {
+    throw new Error([`${name} has ${wrong.length === 1 ? 'a mistake' : 'mistakes'}:`, ...wrong].join('\n'));
   }
 
   return config;
@@ -106,12 +80,10 @@ export async function readConfig(cwd = process.cwd()) {
  * @param {SoloConfig} config
  */
 export function showsAll({ output = 'failed' }) {
-  const [value, where] = process.env.SOLO_OUTPUT
-    ? [process.env.SOLO_OUTPUT, 'SOLO_OUTPUT']
-    : [output, `output in ${foundConfig()}`];
+  const value = process.env.SOLO_OUTPUT || output;
 
-  if (!OUTPUTS.includes(value)) {
-    throw new Error(`${where} is ${value}, not one of: ${OUTPUTS.join(', ')}`);
+  if (value !== 'failed' && value !== 'all') {
+    throw new Error(`SOLO_OUTPUT is "${value}", not "failed" or "all"`);
   }
 
   return value === 'all';

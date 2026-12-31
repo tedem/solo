@@ -118,10 +118,6 @@ export function commandsFor(setting, changed) {
 
     const { run, files, in: folders } = entry;
 
-    if (typeof run !== 'string') {
-      throw new Error('a command in prePush with settings needs "run", the command itself');
-    }
-
     const all = changed() ?? askGit('ls-files', '-z').split('\0').filter(Boolean);
     const fits = files ? picomatch(files, { dot: true }) : () => true;
     const touched = all.filter((file) => fits(file));

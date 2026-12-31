@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readConfig } from './config.js';
 
-/** @type {Record<string, string>} */
+/** @type {Record<import('../types/index.js').Style, string>} */
 const STYLES = {
   conventional: '@commitlint/config-conventional',
   radar: '@tedem/commitlint-plugin-radar/config',
@@ -102,10 +102,6 @@ const withOneLength = (rules) =>
 export default async () => {
   const { commitMessage } = await readConfig();
   const { style, extends: own, ...settings } = typeof commitMessage === 'object' ? commitMessage : {};
-
-  if (style !== undefined && !Object.hasOwn(STYLES, style)) {
-    throw new Error(`commitMessage.style is ${style}, not one of: ${Object.keys(STYLES).join(', ')}`);
-  }
 
   // Sets of rules of the project's own stand in for Solo's, or go over the style it names too.
   const sets =

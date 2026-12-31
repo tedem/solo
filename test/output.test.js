@@ -99,7 +99,7 @@ test('the output of commands that pass is shown when asked for', () => {
   delete env.SOLO_OUTPUT;
   assert.match(once, /✓ node say\.js .*\n\n    │ 13 tests passed\n\n  All passed/);
   assert.equal(typo.status, 1);
-  assert.match(typo.output, /SOLO_OUTPUT is al, not one of: failed, all/);
+  assert.match(typo.output, /SOLO_OUTPUT is "al", not "failed" or "all"/);
 
   config(body(", output: 'all'"));
   assert.match(solo('pre-commit').output, /✓ Staged files .*\n\n    │ → node say\.js:\n    │ 13 tests passed\n/);

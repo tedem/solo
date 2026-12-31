@@ -93,6 +93,8 @@ Each part is an option of its own. A check that isn't in the file doesn't run, e
 | `commit`, `release` | What `solo commit` asks, and what `solo release` shows                                                                                                                                     |              |
 | `output`            | Which of the commands in `staged` and `prePush` show what they print: those that `failed`, or `all`                                                                                        | `failed`     |
 
+A name Solo doesn't know, or a value it can't use, is an error, in the settings of a check too. A mistake then doesn't turn a check off unseen.
+
 `commitMessage.style` is one of:
 
 | Style          | Rules                                                                                                                                                                                                                                                       |
@@ -133,7 +135,7 @@ rules: {
 
 A length you set for `header-max-length`, commitlint's own rule, still counts: `strict` then leaves out `header-length`.
 
-Beside `style`, it takes commitlint's own settings: `rules`, `plugins`, `extends`, `ignores`, and the rest. A key Solo doesn't know is an error, so a typo doesn't turn a check off unseen.
+Beside `style`, it takes commitlint's own settings: `rules`, `plugins`, `extends`, `ignores`, and the rest.
 
 ### Skip a rule once
 
