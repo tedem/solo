@@ -292,6 +292,23 @@ test('a tag has the version of the project, and a push the signatures', () => {
   assert.match(push('refs/heads/main').output, /[0-9a-f]{7} isn't signed[\s\S]*-S" --root/);
 });
 
+test('a version that another branch has is left out', () => {
+  const commit = (/** @type {string} */ message) => git('commit', '-q', '--allow-empty', '-m', message);
+  commit('feat: start');
+  git('tag', 'v1.0.0');
+  git('switch', '-q', '-c', 'hotfix/1.0.1');
+  commit('fix: stop crash');
+  git('tag', 'v1.0.1');
+  git('switch', '-q', 'main');
+  commit('fix: keep page');
+  assert.equal(solo('release', '--next').output, '1.0.2\n');
+  assert.match(solo('release').output, /another branch has\s+v1\.0\.1/);
+  commit('fix: keep header');
+  git('tag', 'v1.0.2');
+  git('switch', '-q', '--detach', 'HEAD~1');
+  assert.match(solo('release').output, /v1\.0\.2 is on a later commit/, 'a branch that is behind');
+});
+
 test('what breaks may stand on the line after its footer', () => {
   git('commit', '-q', '--allow-empty', '-m', 'feat: start');
   git('tag', 'v1.0.0');

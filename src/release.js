@@ -86,6 +86,9 @@ function changes(range) {
 /** @param {string} text */
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** Whether a tag is on a commit that comes after this one. @param {string} tag */
+const isBefore = (tag) => askGit('merge-base', 'HEAD', tag) === askGit('rev-parse', 'HEAD');
+
 /** The page of the repository on GitHub, from `origin`. */
 const page = () => /github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/.exec(askGit('remote', 'get-url', 'origin'))?.[1];
 
@@ -356,6 +359,7 @@ export function release(config, [only, ...rest]) {
   const found = since(setting);
   const { last, all, kinds, breaking } = found;
   const version = /^(\d+)\.(\d+)\.(\d+)/.exec(last.slice(prefix.length));
+  /** @type {string} */
   let next;
 
   if (last !== '' && !version) {
@@ -386,6 +390,22 @@ export function release(config, [only, ...rest]) {
     // 0.0.0 stands for no version yet. After a pre-release comes the version it was for.
     next =
       own && own !== '0.0.0' ? (askGit('tag', '--list', `${prefix}${own}`) ? own.replace(/-.*$/, '') : own) : '0.1.0';
+  }
+
+  // One that another branch has, such as that of a hotfix, is taken.
+  /** @type {string[]} */
+  const taken = [];
+
+  while (version && askGit('tag', '--list', `${prefix}${next}`) !== '') {
+    if (isBefore(`${prefix}${next}`)) {
+      throw new Error(
+        `${prefix}${next} is on a later commit than this one. Bring in what is there with "git pull" first`,
+      );
+    }
+
+    taken.push(`${prefix}${next}`);
+    const [major, minor, patch] = next.split('.').map(Number);
+    next = patch > 0 ? `${major}.${minor}.${patch + 1}` : minor > 0 ? `${major}.${minor + 1}.0` : `${major + 1}.0.0`;
   }
 
   const tag = `${prefix}${next}`;
@@ -441,7 +461,13 @@ export function release(config, [only, ...rest]) {
     return 0;
   }
 
-  print(row('good', tag, `${last ? `after ${last}` : 'the first release'}, ${count(all.length, 'commit')}`));
+  print(
+    row(
+      'good',
+      tag,
+      `${last ? `after ${last}` : 'the first release'}, ${count(all.length, 'commit')}${taken.length > 0 ? `, since another branch has ${taken.join(' and ')}` : ''}`,
+    ),
+  );
   print(`\n${plain(text)}\n`);
   print(`${steps(next, tag, message, isStrict(config))}\n`);
 

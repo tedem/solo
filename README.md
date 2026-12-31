@@ -392,6 +392,8 @@ The first release takes the version in `package.json`, or `0.1.0` where there is
 
 They are counted from the last full version: After `1.5.0-beta.1`, the next one is `1.5.0`, with everything since `1.4.2`. A change that a later commit takes back before the release doesn't count, and neither does that `revert`. Solo knows it by the `Refs: <hash>` footer, or by the words Git writes itself.
 
+After the first release, a version that another branch has a tag for, such as that of a hotfix, is left out: The next free one takes its place. When the tag is on a later commit of the same branch, `solo release` says so and stops.
+
 The tag message is `Release 1.5.0`. The notes have a heading for each kind of change, "Breaking changes" first, then "Added", "Changed", and "Fixed", and end with the "Full Changelog" link on GitHub.
 
 A `feat` may also remove something. With `verbs: true`, its first word decides: "remove" goes under "Removed", "deprecate" under "Deprecated", and "change", "rename", and the like under "Changed", in the order of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). An object adds verbs of your own: `verbs: { retire: 'Removed' }`. "Security" is left to you, since a subject alone doesn't say it.
