@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { BIN, begin, config, dir, git, read, solo, write } from './repository.js';
+import { BIN, begin, config, dir, git, read, run, solo, write } from './repository.js';
 
 test('texts: What is always a mistake stops a commit, without a setting', () => {
   begin();
@@ -353,4 +353,16 @@ test('check looks at the texts of the commits, as they are in the end', () => {
   write('a.md', 'the\n');
   git('commit', '-q', '-a', '--no-verify', '-m', 'y');
   assert.equal(solo('check', '--from', first).status, 0);
+});
+
+test('texts: A commit may have more files than fit in one command', () => {
+  config('{}');
+  // Long paths, so that few of them are more than macOS and Windows take.
+  const folder = Array.from({ length: 4 }, () => 'x'.repeat(220)).join('/');
+  const blob = run('git', ['hash-object', '-w', '--stdin'], 'A text.\n').output.trim();
+  const index = Array.from({ length: 1250 }, (_, number) => `100644 ${blob}\t${folder}/${number}.md\n`).join('');
+  run('git', ['update-index', '--index-info'], index);
+  const { status, output } = solo('pre-commit');
+  assert.equal(status, 0, output.slice(0, 500));
+  assert.match(output, /1250 files/);
 });

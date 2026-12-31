@@ -387,6 +387,28 @@ export async function fixTexts(config, paths) {
   return changed;
 }
 
+/** How long the paths for one command may be together: Windows takes 32,767 characters for all of it. */
+const ROOM = 20_000;
+
+/** Paths in groups that fit in one command each. @param {string[]} paths */
+function inGroups(paths) {
+  /** @type {string[][]} */
+  const groups = [];
+  let room = 0;
+
+  for (const path of paths) {
+    if (path.length > room) {
+      groups.push([]);
+      room = ROOM;
+    }
+
+    groups[groups.length - 1].push(path);
+    room -= path.length + 1;
+  }
+
+  return groups;
+}
+
 /**
  * The texts a commit or a range of commits changes, with the lines it adds.
  *
@@ -401,12 +423,16 @@ export function changedTexts(config, diff = ['--cached'], from = ':') {
     return [];
   }
 
-  const added = addedLines([...diff, '--', ...paths.map((path) => `:(top,literal)${path}`)]);
+  /** The lines of each text. @type {Map<string, Set<number>>} */
+  const added = new Map(paths.map((path) => [path, new Set()]));
 
-  return readTexts(paths, from).map((file) => ({
-    ...file,
-    lines: new Set(added.filter(({ path }) => path === file.path).map(({ line }) => line)),
-  }));
+  for (const some of inGroups(paths.map((path) => `:(top,literal)${path}`))) {
+    for (const { path, line } of addedLines([...diff, '--', ...some])) {
+      added.get(path)?.add(line);
+    }
+  }
+
+  return readTexts(paths, from).map((file) => ({ ...file, lines: added.get(file.path) ?? new Set() }));
 }
 
 /** All texts of the project that Git doesn't ignore. @param {SoloConfig} config */
