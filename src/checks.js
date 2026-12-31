@@ -1,6 +1,6 @@
 // The quick checks before a commit: what shouldn't get into the repository.
-import { readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative } from 'node:path';
 import picomatch from 'picomatch';
 import { askGit, git } from './git.js';
 
@@ -453,6 +453,22 @@ function shortName(name, words) {
   return rest.split('-').length > words ? `Say it in at most ${words} words.` : '';
 }
 
+/** Whether this is what GitHub checked out, not a repository that a test makes somewhere else. */
+function inWorkspace() {
+  const { GITHUB_WORKSPACE: folder } = process.env;
+
+  if (!folder) {
+    return true;
+  }
+
+  try {
+    const path = relative(realpathSync(folder), realpathSync('.'));
+    return !path.startsWith('..') && !isAbsolute(path);
+  } catch {
+    return true;
+  }
+}
+
 /** Whether GitHub runs this for a pull request from a fork, whose branch goes away on merging. */
 function isFromFork() {
   const { GITHUB_EVENT_PATH: path } = process.env;
@@ -470,7 +486,9 @@ function branch(setting) {
   }
 
   // On a pull request GitHub checks out a commit of its own, on no branch.
-  const name = process.env.GITHUB_HEAD_REF || askGit('symbolic-ref', '--quiet', '--short', 'HEAD');
+  const { GITHUB_HEAD_REF: ofPullRequest = '' } = process.env;
+  const name =
+    (inWorkspace() ? ofPullRequest : '') || askGit('symbolic-ref', '--quiet', '--short', 'HEAD') || ofPullRequest;
   const isOne = (/** @type {(string | RegExp)[]} */ patterns) =>
     patterns.some((pattern) =>
       pattern instanceof RegExp ? name.search(pattern) !== -1 : picomatch.isMatch(name, pattern),

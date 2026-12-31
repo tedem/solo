@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { TOKEN, config, dir, env, files, git, solo, withRemote, write } from './repository.js';
+import { PACKAGE, TOKEN, config, dir, env, files, git, solo, withRemote, write } from './repository.js';
 
 test('a pull request from a fork may keep the name of its branch', () => {
   config('{ commitMessage: false, branch: true }');
@@ -30,6 +30,10 @@ test('a pull request from a fork may keep the name of its branch', () => {
   config('{ commitMessage: false, branch: { forks: false } }');
   assert.equal(check('c/b'), 0);
   assert.equal(check('a/b'), 1, 'the own ones are looked at');
+  env.GITHUB_WORKSPACE = PACKAGE;
+  const elsewhere = check('a/b');
+  delete env.GITHUB_WORKSPACE;
+  assert.equal(elsewhere, 0, 'a repository that a test makes has a branch of its own');
 });
 
 test('check finds what got past the hooks', () => {
