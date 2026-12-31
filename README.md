@@ -322,7 +322,7 @@ A version tag pushed after its branch, or a push tried again after the network f
 
 A command runs again when the commit, the command, the installed packages, or Node.js is another, and whenever there are changes that aren't committed. One that failed always runs again. `solo check` runs them all.
 
-Leave it off when a command depends on something else, such as a database, a service, the date, or a file Git leaves out, such as `.env`: Solo doesn't see a change there. To run one again, type it yourself.
+Leave it off when a command depends on something else, such as a database, a service, the date, an environment variable, or a file Git leaves out, such as `.env`: Solo doesn't see a change there. To run one again, type it yourself.
 
 ## Check in a CI
 
