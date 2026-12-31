@@ -128,11 +128,22 @@ const ADDRESS =
   /\b[a-z][a-z0-9+.-]{1,20}:\/\/([^\s:@/'"`]{0,100}):([^\s@/'"`]{1,200})@(\[[^\]\s]*\]|[^\s:/?#'"`,)]+)/gi;
 const THIS_COMPUTER = /^(?:localhost|.+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|\[::1\]|host\.docker\.internal)$/i;
 
+/** Names that RFC 2606 keeps for examples, so nobody has a server there. */
+const NO_HOST = /^(?:.+\.)?example\.(?:com|net|org)$|\.(?:example|test|invalid)$/i;
+
+/** Where a key is, in place of the key: `/etc/ssl/app.pem`. */
+const KEY_FILE = /^(?:~|\.{1,2})?\/[\w./-]+\.[a-z]{2,10}$/i;
+
 /** Whether an address such as `postgres://name:password@host` has a password in it. @param {string} text */
 const hasAddress = (text) =>
   [...text.matchAll(ADDRESS)].some(
-    ([, user, password, host]) =>
-      password !== user && !THIS_COMPUTER.test(host) && !PLAIN.test(password) && !NO_SECRET.test(password),
+    ({ index, 0: { length }, 1: user, 2: password, 3: host }) =>
+      password !== user &&
+      !THIS_COMPUTER.test(host) &&
+      // Of several hosts, only the first is read here.
+      !(NO_HOST.test(host) && !/^(?::\d+)?,\S/.test(text.slice(index + length))) &&
+      !PLAIN.test(password) &&
+      !NO_SECRET.test(password),
   );
 
 /** A name that says its value is secret, and the value: in quotes, or alone to the end of the line as in YAML. */
@@ -161,7 +172,7 @@ const hasNamed = (text) =>
   [...text.matchAll(NAMED)].some(([, , quoted, bare]) => {
     const value = quoted ?? bare;
 
-    return !NO_SECRET.test(value) && looksRandom(value);
+    return !NO_SECRET.test(value) && !KEY_FILE.test(value) && looksRandom(value);
   });
 
 /** @type {Record<string, RegExp | ((text: string) => boolean)>} */
@@ -170,7 +181,8 @@ const SECRETS = {
   // "untrusted comment: ... secret key" in base64, as Tauri and minisign write them.
   'signing key':
     /dW50cnVzdGVkIGNvbW1lbnQ6IHJzaWdu[I]GVuY3J5cHRlZCBzZWNyZXQga2V5|untrusted[ ]comment: (?:minisign|rsign) encrypted secret key/,
-  'AWS key': /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
+  // Not the one in the documentation of AWS.
+  'AWS key': /\b(?:AKIA|ASIA)(?![0-9A-Z]{9}EXAMPLE\b)[0-9A-Z]{16}\b/,
   'GitHub token': /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})/,
   'GitLab token': /\bglpat-[\w-]{20,}/,
   'npm token': /\bnpm_[A-Za-z0-9]{36}\b/,

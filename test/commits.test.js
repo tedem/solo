@@ -391,6 +391,25 @@ test('added lines are read the same with any config of Git', () => {
   assert.equal(status, 0, passes);
 });
 
+test('secrets: What stands for an example, or says where a key is, is none', () => {
+  config('{ secrets: true }');
+  const random = ['Kx9vQ2', 'mLp7Rt'].join('');
+  const key = (/** @type {string} */ end) => `AKIA${'IOSFODNN7'}${end}`;
+  write(
+    'a.txt',
+    `${key('EXAMPLE')}\nhttps://foo:${random}@db.example.com/x\nprivate_key: "/etc/ssl/k8s/v2/a1b2c3d4.pem"\n`,
+  );
+  git('add', '-A');
+  const { status, output } = solo('pre-commit');
+  assert.equal(status, 0, output);
+  write(
+    'a.txt',
+    `${key('ABCDEFG')}\nhttps://foo:${random}@example.acme.com/x\npassword: "/${random}/${random}"\npostgres://app:${random}@test:5432/db\nmongodb://app:${random}@example.com:1,db.acme.com/x\n`,
+  );
+  git('add', '-A');
+  assert.match(solo('pre-commit').output, /5 problems/);
+});
+
 test('staged commands in a linked worktree have their own repositories', () => {
   config("{ commitMessage: false, staged: { '*.txt': 'node make.mjs', '*.css': 'node end.mjs' } }");
   write('make.mjs', MAKES_REPOSITORY);

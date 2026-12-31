@@ -178,7 +178,7 @@ A pattern set to `false` takes one of Solo's own away, in `secrets` and in `debu
 
 | Name                    | Finds                                                                                                         |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `address with password` | `postgres://name:password@host`, unless the host is this computer                                             |
+| `address with password` | `postgres://name:password@host`, unless the host is this computer or one for examples, such as `example.com`  |
 | `password or key`       | A value that looks random, given to a name that ends in `password`, `secret`, `token`, `api_key`, or the like |
 
 Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, such as `your-password-here`, pass. So does a password made of words, such as `sunshine2024`: It doesn't replace care.
