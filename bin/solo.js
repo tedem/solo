@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { check, commit, commitMsg, init, install, preCommit, prePush, release, text } from '../src/commands.js';
+import { hideSignatures } from '../src/git.js';
 import { heading, problem, VERSION } from '../src/output.js';
 
 const USAGE = `solo <command>
@@ -34,6 +35,7 @@ const COMMANDS = {
 // npm says what it runs and advertises itself; only its errors are of use here.
 process.env.npm_config_loglevel ??= 'error';
 process.env.npm_config_update_notifier ??= 'false';
+hideSignatures();
 
 const [name = '--help', ...args] = process.argv.slice(2);
 

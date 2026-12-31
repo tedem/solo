@@ -174,3 +174,18 @@ test('a push leaves a clean history', () => {
   commit('feat: add last');
   assert.match(git('push').output, /✕ Git history/);
 });
+
+test('a signature that Git is asked to show is no part of what is read', () => {
+  config('{ history: { unsigned: false } }');
+  solo('init');
+  withRemote();
+  git('push', '-q', '-u', 'origin', 'main');
+  const key = join(dir, 'node_modules/key');
+  execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', '', '-f', key]);
+  const settings = { 'gpg.format': 'ssh', 'user.signingkey': `${key}.pub`, 'log.showSignature': 'true' };
+  Object.entries(settings).forEach(([name, value]) => git('config', name, value));
+  git('commit', '-q', '-S', '--allow-empty', '-m', 'docs: explain page');
+  assert.match(solo('commit-msg', '--last').output, /✓ Commit message  docs: explain page/);
+  const { status, output } = git('push');
+  assert.equal(status, 0, output);
+});

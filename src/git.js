@@ -1,6 +1,19 @@
 import { spawnSync } from 'node:child_process';
 
 /**
+ * Keeps the signature of a commit out of what `git log` and `git show` print: Someone may have asked Git for it in
+ * their own config. Set for every Git that runs from here, also the one commitlint starts.
+ */
+export function hideSignatures() {
+  const count = Number(process.env.GIT_CONFIG_COUNT) || 0;
+  Object.assign(process.env, {
+    GIT_CONFIG_COUNT: `${count + 1}`,
+    [`GIT_CONFIG_KEY_${count}`]: 'log.showSignature',
+    [`GIT_CONFIG_VALUE_${count}`]: 'false',
+  });
+}
+
+/**
  * What a Git command prints. Throws when it fails.
  *
  * @param {string[]} args @param {string} [input]
