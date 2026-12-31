@@ -204,3 +204,18 @@ test('a signature that Git is asked to show is no part of what is read', () => {
   const { status, output } = git('push');
   assert.equal(status, 0, output);
 });
+
+test('a word that only begins like a mark is no unfinished commit', () => {
+  const commit = (/** @type {string} */ message) => git('commit', '-q', '--no-verify', '--allow-empty', '-m', message);
+  config("{ commitMessage: { style: 'conventional' }, history: { unsigned: false } }");
+  solo('init');
+  withRemote();
+  git('push', '-q', '-u', 'origin', 'main');
+  commit('feat: temp sensor support');
+  commit('fix: tmp folder stays');
+  assert.equal(git('push').status, 0);
+  const unfinished = ['fix: tmp', 'chore: temp.', 'fix: [temp] page', 'chore: temp: page', 'feat: WIP page'];
+  unfinished.push('fix: tmp hack', 'temp commit', 'tmp - save', 'tmp(api): add route');
+  unfinished.forEach(commit);
+  assert.equal([...git('push').output.matchAll(/isn't finished/g)].length, unfinished.length);
+});

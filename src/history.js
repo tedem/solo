@@ -13,7 +13,16 @@ const DEFAULTS = {
   unsigned: 'stop',
   unverified: false,
   branches: 'warn',
-  pattern: /^(?:fixup|squash|amend)! |^(?:\w+(?:\([^)]*\))?!?: )?\[?(?:wip|tmp|temp)\b/i,
+  // Behind a type, "temp" and "tmp" may be the first word of a real subject, such as "feat: temp sensor support".
+  pattern: new RegExp(
+    [
+      '^(?:fixup|squash|amend)! ',
+      '^(?:tmp|temp)\\b',
+      String.raw`^(?:\w+(?:\([^)]*\))?!?: )?(?:\[?wip|\[(?:tmp|temp))\b`,
+      String.raw`^\w+(?:\([^)]*\))?!?: (?:tmp|temp)(?:: | - |\W*$|\W+(?:changes?|commit|fix|hack|save|work|\d+)\W*$)`,
+    ].join('|'),
+    'i',
+  ),
   main: ['main', 'master'],
   ignore: ['backup/**'],
 };
