@@ -144,3 +144,23 @@ test('check looks at the title of a merge request too', () => {
   assert.equal(draft.status, 0, draft.output);
   assert.equal(merge.status, 1);
 });
+
+test('a merge that GitLab made to test a branch is none of its commits', () => {
+  config('{ commitMessage: false, history: { unsigned: false } }');
+  withRemote();
+  const base = git('rev-parse', 'HEAD').output.trim();
+  git('switch', '-q', '-c', 'feat/a');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add page');
+  git('switch', '-q', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add other');
+  git('merge', '-q', '--no-ff', '--no-edit', 'feat/a');
+  env.CI_MERGE_REQUEST_DIFF_BASE_SHA = base;
+  const own = solo('check');
+  env.CI_MERGE_REQUEST_EVENT_TYPE = 'merged_result';
+  const merged = solo('check');
+  delete env.CI_MERGE_REQUEST_DIFF_BASE_SHA;
+  delete env.CI_MERGE_REQUEST_EVENT_TYPE;
+  assert.match(own.output, /merges a branch/, 'one that a person made');
+  assert.equal(merged.status, 0, merged.output);
+  assert.match(merged.output, /✓ Git history +1 commit\n/);
+});

@@ -2,9 +2,18 @@
 import { readFileSync } from 'node:fs';
 import { askGit, git } from './git.js';
 
+/** Whether GitLab made the commit it runs for: the branch merged into its target, to see how both work together. */
+const isMergedByGitLab = () =>
+  /^(?:merged_result|merge_train)$/.test(process.env.CI_MERGE_REQUEST_EVENT_TYPE ?? '') &&
+  askGit('rev-parse', '--verify', '--quiet', 'HEAD^2') !== '';
+
 /** The commit before the first to check, as the CI names it, or as this branch left its remote. */
 function before() {
   const { env } = process;
+
+  if (isMergedByGitLab()) {
+    return askGit('rev-parse', 'HEAD^1');
+  }
 
   if (env.GITHUB_BASE_REF) {
     return `origin/${env.GITHUB_BASE_REF}`;
@@ -56,8 +65,8 @@ export function readRange(args) {
     git(['rev-list', '--reverse', '--topo-order', ...more, from ? `${from}..${to}` : to])
       .split('\n')
       .filter(Boolean);
-  // What GitHub checks out for a pull request is a merge of its own, on top.
-  const own = process.env.GITHUB_BASE_REF ? git(['rev-parse', to]).trim() : '';
+  // What GitHub checks out for a pull request is a merge of its own, on top, and so is a merged result in GitLab.
+  const own = process.env.GITHUB_BASE_REF || isMergedByGitLab() ? git(['rev-parse', to]).trim() : '';
   const commits = list('--no-merges');
 
   return { from, to, commits, all: list().filter((commit) => commit !== own || commits.includes(commit)) };
