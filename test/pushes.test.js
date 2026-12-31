@@ -206,6 +206,18 @@ test('a push that only deletes runs no commands, and one that takes files away r
   assert.match(git('push', '-f', 'origin', 'HEAD~1:refs/heads/feat/a').output, /✕ exit 3/);
 });
 
+test('a command runs again when the packages in its folder are others', () => {
+  config("{ remember: true, prePush: { run: 'node -v', in: 'packages/*' } }");
+  mkdirSync(join(dir, 'packages/a/node_modules'), { recursive: true });
+  write('packages/a/a.js', '1\n');
+  write('packages/a/node_modules/.package-lock.json', '{}');
+  withRemote();
+  solo('pre-push');
+  assert.match(solo('pre-push').output, /passed before/);
+  write('packages/a/node_modules/.package-lock.json', '{ "a": 1 }');
+  assert.doesNotMatch(solo('pre-push').output, /passed before/);
+});
+
 test('a signature that Git is asked to show is no part of what is read', () => {
   config('{ history: { unsigned: false } }');
   solo('init');

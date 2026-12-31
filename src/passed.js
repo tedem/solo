@@ -1,7 +1,7 @@
 // The commands of `prePush` that passed, for `remember`: One that did isn't run again for the same commit.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { askGit, git } from './git.js';
 
 /** How many are kept; the oldest go first. */
@@ -19,8 +19,10 @@ const INSTALLED = [
 /**
  * What a command runs on: the commit, the packages, and Node.js. An empty string when it can't be told, or when the
  * files aren't those of the commit.
+ *
+ * @param {import('./push.js').Command} command One that runs in a folder may have packages of its own there.
  */
-function state() {
+function state({ cwd = '' }) {
   try {
     if (git(['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none']) !== '') {
       return '';
@@ -30,7 +32,9 @@ function state() {
       git(['rev-parse', '--verify', 'HEAD']),
       process.version,
       process.arch,
-      INSTALLED.map((file) => (existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : '')),
+      [...INSTALLED, ...(cwd ? INSTALLED.map((file) => join(cwd, file)) : [])].map((file) =>
+        existsSync(file) ? createHash('sha256').update(readFileSync(file)).digest('hex') : '',
+      ),
     ]);
   } catch {
     return '';
@@ -60,7 +64,7 @@ export function passedBefore() {
   return {
     /** @param {import('./push.js').Command} command */
     has(command) {
-      const now = state();
+      const now = state(command);
 
       return now !== '' && readList(listPath()).includes(idOf(now, command));
     },
@@ -73,10 +77,10 @@ export function passedBefore() {
      * @param {import('./push.js').Command} command @param {() => Promise<Result>} run
      */
     async during(command, run) {
-      const before = state();
+      const before = state(command);
       const result = await run();
 
-      if (result.code === 0 && before !== '' && state() === before) {
+      if (result.code === 0 && before !== '' && state(command) === before) {
         const path = listPath();
 
         try {
