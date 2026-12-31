@@ -663,13 +663,17 @@ function fileNames(setting, source) {
   }));
 }
 
-/** A task in a comment, and what makes it one that can be found again: an issue, a ticket, or a link. */
-const TASK = /(?:\/\/|\/?\*|#|<!--|--|;)\s*@?(TODO|FIXME|HACK)\b/;
+/**
+ * A task in a comment, and what makes it one that can be found again: an issue, a ticket, or a link. What an opening
+ * quotation mark stands before is a text, such as `"#TODO"`, `page#TODO` is an address, and `TODO.md` is a file.
+ */
+const TASK =
+  /(?<!(?:^|[\s([{=,:])(?:`["']|["'`])[/*#<!-]{0,8})(?:\/\/|\/?\*|(?<!\w)#|#(?=\s)|<!--|(?<!\w)--|--(?=\s)|;)\s*@?(TODO|FIXME|HACK)\b(?!\.(?:md|markdown|mdx|txt|rst|org)\b)/;
 const ISSUE = /#\d+|\b[A-Z][A-Z0-9]+-\d+\b|https?:\/\//;
 
 /** @param {true | import('../types/index.js').TodosConfig} setting @param {Source} source @returns {Found[]} */
 function todos(setting, source) {
-  const { ignore = ['*.md', '*.mdx'], pattern = TASK, issue = ISSUE } = settings(setting);
+  const { ignore = ['*.md', '*.markdown', '*.mdx'], pattern = TASK, issue = ISSUE } = settings(setting);
   const ignored = matcher(ignore);
 
   return source.lines().flatMap(({ path, line, text }) => {
@@ -680,7 +684,7 @@ function todos(setting, source) {
       ? [
           {
             text: `${word} without an issue in ${path}:${line}`,
-            hint: 'Do it now, or name the issue: "TODO: #12 ...".',
+            hint: `Do it now, or name the issue: "TODO: #12 ...". If it is no task, write "${ALLOW}" on the line.`,
           },
         ]
       : [];

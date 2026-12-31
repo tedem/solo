@@ -445,6 +445,29 @@ test('dependencies in another order need no new lock file, and one of two is eno
   assert.match(solo('pre-commit').output, /composer\.lock isn't in/);
 });
 
+test('a task is one only in a comment', () => {
+  config('{ todos: true }');
+  write(
+    'a.js',
+    'const a = "# TODO";\nfind("#TODO");\nconst b = \'/* FIXME */\';\n// see TODO.md\n// TODO.md has it\nopen(page#TODO);\n// as `"#TODO"`\n', // solo-allow
+  );
+  write('a.markdown', '# TODO\n');
+  git('add', '-A');
+  const { status, output } = solo('pre-commit');
+  assert.equal(status, 0, output);
+  write(
+    'a.js',
+    'f(\'x\');// TODO one\nlet x; /* TODO two */\n(* TODO three *)\n<!-- FIXME four -->\n// TODO.\nx = "a"# TODO six\nx = 1# FIXME seven\nSELECT 1-- TODO eight\n', // solo-allow
+  );
+  git('add', '-A');
+  assert.match(solo('pre-commit').output, /8 problems/);
+  write('a.js', `${'-'.repeat(200_000)}\n`);
+  git('add', '-A');
+  const start = performance.now();
+  solo('pre-commit');
+  assert.ok(performance.now() - start < 5000, 'a long line takes no long time');
+});
+
 test('staged commands in a linked worktree have their own repositories', () => {
   config("{ commitMessage: false, staged: { '*.txt': 'node make.mjs', '*.css': 'node end.mjs' } }");
   write('make.mjs', MAKES_REPOSITORY);
