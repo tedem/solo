@@ -368,7 +368,7 @@ test('the author has an address of their own', () => {
 });
 
 test('added lines are read the same with any config of Git', () => {
-  config('{ secrets: { ignore: ["*.md"] }, whitespace: true }');
+  config('{ secrets: { ignore: ["*.md", "a\\tb.txt"] }, whitespace: true }');
   const lines = Array.from({ length: 12 }, (_, index) => `${index}\n`);
   write('a.md', lines.join(''));
   git('add', '-A');
@@ -381,4 +381,11 @@ test('added lines are read the same with any config of Git', () => {
   const { output } = solo('pre-commit');
   delete env.GIT_DIFF_OPTS;
   assert.match(output, /1 problem\n[\s\S]*GitHub token in b\.js:3/);
+  git('rm', '-q', '--cached', 'b.js');
+
+  // Put in the index by hand: Windows has no such name.
+  const blob = (/** @type {string} */ text) => run('git', ['hash-object', '-w', '--stdin'], text).output.trim();
+  git('update-index', '--add', '--cacheinfo', `100644,${blob(`${TOKEN}\n`)},a\tb.txt`);
+  const { status, output: passes } = solo('pre-commit');
+  assert.equal(status, 0, passes);
 });

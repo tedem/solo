@@ -27,6 +27,19 @@ export const changedPaths = ({ diff }) =>
     .split('\0')
     .filter(Boolean);
 
+/** What Git writes for a character in a quoted path. @type {Record<string, string>} */
+const ESCAPES = { a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
+
+/** A path as Git prints it in a diff, in quotes when there is a character in it that needs them. @param {string} name */
+const unquoted = (name) =>
+  name.startsWith('"')
+    ? name
+        .slice(1, -1)
+        .replace(/\\(?:([0-7]{3})|(.))/g, (_, octal, sign) =>
+          octal ? String.fromCharCode(Number.parseInt(octal, 8)) : (ESCAPES[sign] ?? sign),
+        )
+    : name;
+
 /** The lines the commit adds. Counts the lines of each part, so that no added line is taken for a header. */
 export function addedLines(/** @type {string[]} */ args) {
   const diff = git([
@@ -67,8 +80,7 @@ export function addedLines(/** @type {string[]} */ args) {
     } else if (text.startsWith('\\ ') && added.length > 0 && left === 0 && last === '+') {
       added[added.length - 1].open = true;
     } else if (text.startsWith('+++ ')) {
-      const name = text.slice(4).replace(/\t$/, '');
-      path = (name.startsWith('"') ? name.slice(1, -1).replace(/\\(.)/g, '$1') : name).slice(2);
+      path = unquoted(text.slice(4).replace(/\t$/, '')).slice(2);
     } else {
       const part = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
 
