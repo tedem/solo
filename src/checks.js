@@ -34,6 +34,9 @@ export function addedLines(/** @type {string[]} */ args) {
     'core.quotePath=false',
     'diff',
     '--unified=0',
+    // Someone's own config may ask for lines between two parts, or for what changed inside a submodule.
+    '--inter-hunk-context=0',
+    '--submodule=short',
     '--no-color',
     '--no-ext-diff',
     '--no-renames',
@@ -56,6 +59,10 @@ export function addedLines(/** @type {string[]} */ args) {
     } else if (left > 0 && text.startsWith('+')) {
       added.push({ path, line, text: text.slice(1) });
       line += 1;
+      left -= 1;
+    } else if (removed > 0 && left > 0 && text.startsWith(' ')) {
+      line += 1;
+      removed -= 1;
       left -= 1;
     } else if (text.startsWith('\\ ') && added.length > 0 && left === 0 && last === '+') {
       added[added.length - 1].open = true;

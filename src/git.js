@@ -6,7 +6,13 @@ import { spawnSync } from 'node:child_process';
  * @param {string[]} args @param {string} [input]
  */
 export function git(args, input) {
-  const { error, status, stdout, stderr } = spawnSync('git', args, { encoding: 'utf8', input, maxBuffer: 2 ** 30 });
+  const { error, status, stdout, stderr } = spawnSync('git', args, {
+    encoding: 'utf8',
+    input,
+    maxBuffer: 2 ** 30,
+    // Options for a diff that go over those Solo gives.
+    env: { ...process.env, GIT_DIFF_OPTS: undefined },
+  });
 
   if (error || status !== 0) {
     throw new Error(error ? `git ${args[0]}: ${error.message}` : stderr.trim() || `git ${args[0]} failed`);

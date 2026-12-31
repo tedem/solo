@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { TOKEN, begin, config, dir, git, read, run, solo, write } from './repository.js';
+import { TOKEN, begin, config, dir, env, git, read, run, solo, write } from './repository.js';
 
 test('staged files go through their commands, and unstaged work stays', () => {
   write(
@@ -365,4 +365,20 @@ test('the author has an address of their own', () => {
   assert.equal(solo('pre-commit').status, 1);
   git('config', 'user.email', 'Me@Work.example');
   assert.equal(solo('pre-commit').status, 0);
+});
+
+test('added lines are read the same with any config of Git', () => {
+  config('{ secrets: { ignore: ["*.md"] }, whitespace: true }');
+  const lines = Array.from({ length: 12 }, (_, index) => `${index}\n`);
+  write('a.md', lines.join(''));
+  git('add', '-A');
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  write('a.md', ['x\n', ...lines.slice(1, 6), 'y\n', ...lines.slice(7)].join(''));
+  write('b.js', `one\ntwo\n${TOKEN}\n`);
+  git('add', '-A');
+  git('config', 'diff.interHunkContext', '10');
+  env.GIT_DIFF_OPTS = '--unified=3';
+  const { output } = solo('pre-commit');
+  delete env.GIT_DIFF_OPTS;
+  assert.match(output, /1 problem\n[\s\S]*GitHub token in b\.js:3/);
 });
