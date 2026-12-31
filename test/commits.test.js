@@ -410,6 +410,41 @@ test('secrets: What stands for an example, or says where a key is, is none', () 
   assert.match(solo('pre-commit').output, /5 problems/);
 });
 
+test('dependencies in another order need no new lock file, and one of two is enough', () => {
+  config('{ lockfile: true }');
+  const manifest = (/** @type {object} */ more) => {
+    write('package.json', JSON.stringify({ type: 'module', ...more }));
+    git('add', '-A');
+  };
+  write('package-lock.json', '{}\n');
+  manifest({ dependencies: { b: '1', a: '1' }, peerDependencies: {} });
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  manifest({ dependencies: { a: '1', b: '1' } });
+  assert.equal(solo('pre-commit').status, 0);
+
+  write('yarn.lock', 'a\n');
+  manifest({ dependencies: { a: '1', b: '1' } });
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  manifest({ dependencies: { a: '2', b: '1' }, packageManager: 'yarn@4.1.0' });
+  assert.match(solo('pre-commit').output, /but yarn\.lock isn't in/);
+  write('yarn.lock', 'b\n');
+  git('add', '-A');
+  assert.equal(solo('pre-commit').status, 0);
+  write('yarn.lock', 'a\n');
+  write('package-lock.json', '{ "a": 2 }\n');
+  git('add', '-A');
+  assert.equal(solo('pre-commit').status, 1, 'the other one is not that of the project');
+
+  // Composer locks a hash that the order changes.
+  write('composer.lock', '{}\n');
+  write('composer.json', '{ "require": { "b/b": "1", "a/a": "1" } }\n');
+  git('add', '-A');
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  write('composer.json', '{ "require": { "a/a": "1", "b/b": "1" } }\n');
+  git('add', '-A');
+  assert.match(solo('pre-commit').output, /composer\.lock isn't in/);
+});
+
 test('staged commands in a linked worktree have their own repositories', () => {
   config("{ commitMessage: false, staged: { '*.txt': 'node make.mjs', '*.css': 'node end.mjs' } }");
   write('make.mjs', MAKES_REPOSITORY);
