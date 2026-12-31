@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
+import { text as readAll } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
 import { quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
@@ -376,7 +377,8 @@ export async function prePush() {
     config.protect ||
     config.history ||
     [config.prePush].flat().some((entry) => typeof entry === 'object');
-  const pushed = readPushed(reads && !process.stdin.isTTY ? readFileSync(0, 'utf8') : '');
+  // Read as it comes: Git may still be writing, and a read in one go would fail then.
+  const pushed = readPushed(reads && !process.stdin.isTTY ? await readAll(process.stdin) : '');
   const { tags, found } = checkTags(config, pushed);
   const refused = checkProtected(config.protect, pushed);
   const commands = commandsFor(config.prePush, () => pushedFiles(pushed));
