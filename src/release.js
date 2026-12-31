@@ -74,7 +74,7 @@ function messages(range) {
 function changes(range) {
   return messages(range).flatMap((message) => {
     const [, type, mark, subject] = /^(\w+)(?:\([^)]*\))?(!)?: (.+)/.exec(message) ?? [];
-    const breaks = /^BREAKING[ -]CHANGE: ([\s\S]+?)(?=\n\n|\n[\w-]+: |$(?![\s\S]))/m
+    const breaks = /^BREAKING[ -]CHANGE:\s+([\s\S]+?)(?=\n\n|\n[\w-]+: |$(?![\s\S]))/m
       .exec(message)?.[1]
       .replace(/\s+/g, ' ')
       .trim();

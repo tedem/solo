@@ -291,3 +291,10 @@ test('a tag has the version of the project, and a push the signatures', () => {
   config('{ commitMessage: false, history: true }');
   assert.match(push('refs/heads/main').output, /[0-9a-f]{7} isn't signed[\s\S]*-S" --root/);
 });
+
+test('what breaks may stand on the line after its footer', () => {
+  git('commit', '-q', '--allow-empty', '-m', 'feat: start');
+  git('tag', 'v1.0.0');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: rename keys', '-m', 'BREAKING CHANGE:\n- use `b`');
+  assert.equal(solo('release', '--next').output, '2.0.0\n');
+});
