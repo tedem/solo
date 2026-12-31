@@ -383,9 +383,10 @@ test('added lines are read the same with any config of Git', () => {
   assert.match(output, /1 problem\n[\s\S]*GitHub token in b\.js:3/);
   git('rm', '-q', '--cached', 'b.js');
 
-  // Put in the index by hand: Windows has no such name.
+  // Put in the index by hand: Windows has no such name, and not everyone there may make a link.
   const blob = (/** @type {string} */ text) => run('git', ['hash-object', '-w', '--stdin'], text).output.trim();
   git('update-index', '--add', '--cacheinfo', `100644,${blob(`${TOKEN}\n`)},a\tb.txt`);
+  git('update-index', '--add', '--cacheinfo', `120000,${blob('a.md')},link`);
   const { status, output: passes } = solo('pre-commit');
   assert.equal(status, 0, passes);
 });

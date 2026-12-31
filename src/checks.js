@@ -7,7 +7,7 @@ import { askGit, git } from './git.js';
 /**
  * @typedef {import('../types/index.js').SoloConfig} SoloConfig
  * @typedef {{ text: string, hint?: string }} Found
- * @typedef {{ path: string, line: number, text: string, open?: boolean }} AddedLine `open`: The file ends here, without a newline.
+ * @typedef {{ path: string, line: number, text: string, open?: boolean, link?: boolean }} AddedLine `open`: The file ends here, without a newline. `link`: It is where a symbolic link points to.
  * @typedef {{ diff: string[], before: string, after: string, commit?: string, lines: () => AddedLine[] }} Source What is checked: arguments for `git diff`, and what stands before a path on each side.
  */
 
@@ -65,12 +65,13 @@ export function addedLines(/** @type {string[]} */ args) {
   let removed = 0;
   let left = 0;
   let last = '';
+  let link = false;
 
   for (const text of diff.split('\n')) {
     if (removed > 0 && text.startsWith('-')) {
       removed -= 1;
     } else if (left > 0 && text.startsWith('+')) {
-      added.push({ path, line, text: text.slice(1) });
+      added.push({ path, line, text: text.slice(1), ...(link ? { link } : {}) });
       line += 1;
       left -= 1;
     } else if (removed > 0 && left > 0 && text.startsWith(' ')) {
@@ -79,6 +80,10 @@ export function addedLines(/** @type {string[]} */ args) {
       left -= 1;
     } else if (text.startsWith('\\ ') && added.length > 0 && left === 0 && last === '+') {
       added[added.length - 1].open = true;
+    } else if (text.startsWith('diff --git ')) {
+      link = false;
+    } else if (/^(?:new file mode|index \S+) 120000$/.test(text)) {
+      link = true;
     } else if (text.startsWith('+++ ')) {
       path = unquoted(text.slice(4).replace(/\t$/, '')).slice(2);
     } else {
@@ -524,7 +529,8 @@ function whitespace(setting, source) {
   };
 
   for (const added of source.lines()) {
-    if (ignored(added.path)) {
+    // The path a link points to is no text of a person.
+    if (added.link || ignored(added.path)) {
       continue;
     }
 
