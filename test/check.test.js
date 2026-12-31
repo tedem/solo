@@ -1,8 +1,10 @@
 // `solo check`, as a CI runs it.
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { PACKAGE, TOKEN, config, dir, env, files, git, solo, withRemote, write } from './repository.js';
+import { pathToFileURL } from 'node:url';
+import { BIN, PACKAGE, TOKEN, config, dir, env, files, git, solo, withRemote, write } from './repository.js';
 
 test('a pull request from a fork may keep the name of its branch', () => {
   config('{ commitMessage: false, branch: true }');
@@ -163,4 +165,26 @@ test('a merge that GitLab made to test a branch is none of its commits', () => {
   assert.match(own.output, /merges a branch/, 'one that a person made');
   assert.equal(merged.status, 0, merged.output);
   assert.match(merged.output, /✓ Git history +1 commit\n/);
+});
+
+test('check stops when the clone lacks some of the commits', () => {
+  config('{ commitMessage: false }');
+  withRemote();
+  git('commit', '-q', '--allow-empty', '-m', 'feat: one');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: two');
+  const clone = join(dir, 'node_modules/clone');
+  git('clone', '-q', '--depth', '2', pathToFileURL(dir).href, clone);
+  git('-C', clone, 'remote', 'remove', 'origin');
+  const check = (/** @type {string[]} */ ...args) =>
+    spawnSync(process.execPath, [BIN, 'check', ...args], { cwd: clone, env, encoding: 'utf8' });
+  const cut = check();
+  assert.equal(cut.status, 1);
+  assert.match(cut.stderr, /aren't here\. In a CI, fetch the whole\s+history[\s\S]*GIT_DEPTH: 0/);
+  const known = check('--from', 'HEAD~1');
+  assert.equal(known.status, 0, known.stdout + known.stderr);
+
+  // Three commits at a depth of three: None is missing, though Git lists the first.
+  git('-C', clone, 'fetch', '-q', '--depth', '3', pathToFileURL(dir).href, 'main');
+  const whole = check();
+  assert.match(whole.stdout, /3 commits checked/, whole.stderr);
 });

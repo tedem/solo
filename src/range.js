@@ -1,11 +1,25 @@
 // The commits `solo check` and `solo commit-msg --from` look at.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { askGit, git } from './git.js';
 
 /** Whether GitLab made the commit it runs for: the branch merged into its target, to see how both work together. */
 const isMergedByGitLab = () =>
   /^(?:merged_result|merge_train)$/.test(process.env.CI_MERGE_REQUEST_EVENT_TYPE ?? '') &&
   askGit('rev-parse', '--verify', '--quiet', 'HEAD^2') !== '';
+
+/** The commits a clone without the whole history ends at: What is before them is missing. Git also names the very first commit there. */
+function cutOff() {
+  const file = askGit('rev-parse', '--git-path', 'shallow');
+  return file && existsSync(file)
+    ? readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((id) => id && /^parent /m.test(askGit('cat-file', 'commit', id).split('\n\n', 1)[0]))
+    : [];
+}
+
+/** How to get the whole history in a CI. */
+const FETCH_ALL =
+  'In a CI, fetch the whole history, such as with "fetch-depth: 0" in actions/checkout, or "GIT_DEPTH: 0" in GitLab';
 
 /** The commit before the first to check, as the CI names it, or as this branch left its remote. */
 function before() {
@@ -56,20 +70,26 @@ export function readRange(args) {
   const from = given.from ?? (before() || askGit('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD'));
 
   if (from && askGit('rev-parse', '--verify', '--quiet', `${from}^{commit}`) === '') {
-    throw new Error(
-      `the commit ${from} isn't here. In a CI, fetch the whole history, such as with "fetch-depth: 0" in actions/checkout`,
-    );
+    throw new Error(`the commit ${from} isn't here. ${FETCH_ALL}`);
   }
 
   const list = (/** @type {string[]} */ ...more) =>
     git(['rev-list', '--reverse', '--topo-order', ...more, from ? `${from}..${to}` : to])
       .split('\n')
       .filter(Boolean);
+  const every = list();
+  const cut = cutOff();
+
+  // The last commit there is would count as the first of the repository, and the ones before it would go unseen.
+  if (every.some((commit) => cut.includes(commit))) {
+    throw new Error(`some of the commits to check aren't here. ${FETCH_ALL}`);
+  }
+
   // What GitHub checks out for a pull request is a merge of its own, on top, and so is a merged result in GitLab.
   const own = process.env.GITHUB_BASE_REF || isMergedByGitLab() ? git(['rev-parse', to]).trim() : '';
   const commits = list('--no-merges');
 
-  return { from, to, commits, all: list().filter((commit) => commit !== own || commits.includes(commit)) };
+  return { from, to, commits, all: every.filter((commit) => commit !== own || commits.includes(commit)) };
 }
 
 /** What chooses commits in a way that is left to commitlint, or names a message instead. */
