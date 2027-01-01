@@ -178,6 +178,8 @@ export default defineConfig({
 
 A pattern set to `false` takes one of Solo's own away, in `secrets` and in `debug`. A line that only looks like a secret passes with `solo-allow` in it, such as in a comment.
 
+`secrets` and `conflicts` also read files that Git shows only as binary, up to 50 MB each: One zero byte is enough for that, or a line in `.gitattributes`. Among the bytes of a picture or a program, only keys and tokens of a known form count, and a conflict only with both of its markers.
+
 `secrets` finds the keys and tokens of well-known services by their form, and two kinds of password by where they stand:
 
 | Name                    | Finds                                                                                                         |

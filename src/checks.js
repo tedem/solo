@@ -2,7 +2,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative } from 'node:path';
 import picomatch from 'picomatch';
-import { staged } from './diff.js';
+import { changedFiles, staged } from './diff.js';
 import { askGit, git } from './git.js';
 
 /**
@@ -118,8 +118,15 @@ export const SECRETS = {
   'password or key': hasNamed,
 };
 
+/** What follows the head of a real key. A program that reads keys has the head alone in it. */
+const KEY_ON_LINE = /PRIVATE KEY(?: BLOCK)?-----(?:\\[nr]|\s)*[A-Za-z0-9+/=]{40}/;
+const KEY_BELOW = /^(?:Proc-Type: |Version: |Comment: |[A-Za-z0-9+/=]{40,}\r?$)/;
+
 /** Written on a line whose secret is none. */
 export const ALLOW = 'solo-allow';
+
+/** Lines of files that Git shows as binary. @param {Source} source */
+const hiddenOf = (source) => source.hidden().map((one) => ({ ...one, seen: false }));
 
 /** @param {true | import('../types/index.js').SecretsConfig} setting @param {Source} source @returns {Found[]} */
 function secrets(setting, source) {
@@ -135,22 +142,37 @@ function secrets(setting, source) {
     hint: `Take it out with "git rm --cached ${path}" and add it to .gitignore.`,
   }));
 
+  // Among the bytes of a program or a picture, only the forms that nothing else has count.
+  const certain = kinds.filter(([name, pattern]) => pattern instanceof RegExp && pattern === SECRETS[name]);
+
   // The secret itself is never shown: Terminals are shared and logged.
-  for (const { path, line, text } of source.lines()) {
+  const lines = [...source.lines().map((one) => ({ ...one, plain: true, seen: true })), ...hiddenOf(source)];
+
+  for (const [index, { path, line, text, plain, seen }] of lines.entries()) {
     const kind =
       !paths.includes(path) &&
       !ignored(path) &&
       !text.includes(ALLOW) &&
-      kinds.find(
+      (plain ? kinds : certain).find(
         ([, pattern]) => pattern && (typeof pattern === 'function' ? pattern(text) : text.search(pattern) !== -1),
       );
 
-    if (kind) {
-      found.push({
-        text: `${kind[0]} in ${path}:${line}`,
-        hint: `Take it out of the file. If it is no secret, write "${ALLOW}" on the line.`,
-      });
+    const below = lines[index + 1];
+
+    if (
+      !kind ||
+      (!plain &&
+        kind[0] === 'private key' &&
+        !KEY_ON_LINE.test(text) &&
+        !(below?.path === path && KEY_BELOW.test(below.text)))
+    ) {
+      continue;
     }
+
+    found.push({
+      text: `${kind[0]} in ${path}:${line}`,
+      hint: `Take it out of the file. If it is no secret, ${seen ? `write "${ALLOW}" on the line` : 'add the file to secrets.ignore'}.`,
+    });
   }
 
   return found;
@@ -159,7 +181,12 @@ function secrets(setting, source) {
 /** @param {true | import('../types/index.js').IgnoreConfig} setting @param {Source} source @returns {Found[]} */
 function conflicts(setting, source) {
   const ignored = matcher(settings(setting).ignore);
-  const left = source.lines().filter(({ path, text }) => /^(?:<{7}|>{7})(?: |$)/.test(text) && !ignored(path));
+  const marked = (/** @type {AddedLine} */ { path, text }) => /^(?:<{7}|>{7})(?: |\r?$)/.test(text) && !ignored(path);
+  const hidden = source.hidden().filter(marked);
+  // Among bytes, one sign may stand seven times by chance; a conflict has both.
+  const both = (/** @type {string} */ path) =>
+    ['<', '>'].every((sign) => hidden.some((one) => one.path === path && one.text.startsWith(sign)));
+  const left = [...source.lines().filter(marked), ...hidden.filter(({ path, plain }) => plain || both(path))];
 
   return left.map(({ path, line, text }) => ({
     text: `conflict marker "${text.slice(0, 7)}" left in ${path}:${line}`,
@@ -184,30 +211,11 @@ function fileSize(setting, source) {
     typeof setting === 'object' ? setting : { max: setting === true ? undefined : setting };
   const limit = bytes(max);
   const ignored = matcher(ignore);
-  // ":old-mode new-mode old-id new-id status", then the path.
-  const parts = git(['diff', ...source.diff, '--raw', '--no-abbrev', '--no-renames', '--diff-filter=ACMT', '-z']).split(
-    '\0',
-  );
-  const files = parts.flatMap((part, index) =>
-    part.startsWith(':') && index % 2 === 0 && !part.startsWith('160000', 8)
-      ? [{ id: part.split(' ')[3], path: parts[index + 1] }]
-      : [],
-  );
-
-  if (files.length === 0) {
-    return [];
-  }
-
-  const sizes = git(['cat-file', '--batch-check=%(objectsize)'], files.map(({ id }) => `${id}\n`).join(''))
-    .trim()
-    .split('\n')
-    .map(Number);
-
-  return files.flatMap(({ path }, index) =>
-    sizes[index] > limit && !ignored(path)
+  return changedFiles(source.diff).flatMap(({ path, size }) =>
+    size > limit && !ignored(path)
       ? [
           {
-            text: `${path} is ${(sizes[index] / UNITS.MB).toFixed(1)} MB, over ${max}`,
+            text: `${path} is ${(size / UNITS.MB).toFixed(1)} MB, over ${max}`,
             hint: 'It would stay in the history for good. Make it smaller, or add it to fileSize.ignore.',
           },
         ]

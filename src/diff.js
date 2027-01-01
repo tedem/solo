@@ -1,8 +1,10 @@
-// What commits and the index bring: the paths, and the lines they add.
+// What commits and the index bring: the paths, and the lines they add, also in files Git shows as binary.
 import { askGit, git } from './git.js';
 
 /**
  * @typedef {{ path: string, line: number, text: string, open?: boolean, link?: boolean }} AddedLine `open`: The file ends here, without a newline. `link`: It is where a symbolic link points to.
+ * @typedef {AddedLine & { plain: boolean }} HiddenLine `plain`: It reads as text, not as the bytes of a program or a picture.
+ * @typedef {{ lines: AddedLine[], hides: boolean }} Read `hides`: Git shows a file only as binary.
  */
 
 /**
@@ -17,9 +19,10 @@ import { askGit, git } from './git.js';
  * @property {() => string} email The author's.
  * @property {() => string[]} paths Files that are added or changed.
  * @property {() => AddedLine[]} lines
+ * @property {() => HiddenLine[]} hidden The lines of files Git shows as binary.
  */
 
-/** Someone's own config may ask for something else. */
+/** Someone's own config may ask for something else, or an attribute for another form of a file. */
 const FORM = [
   '--unified=0',
   // Lines between two parts, or what changed inside a submodule.
@@ -27,12 +30,13 @@ const FORM = [
   '--submodule=short',
   '--no-color',
   '--no-ext-diff',
+  '--no-textconv',
   '--no-renames',
   '--diff-filter=ACMT',
   '--src-prefix=a/',
   '--dst-prefix=b/',
 ];
-const CONFIG = ['-c', 'core.quotePath=false', '-c', 'log.showRoot=true'];
+const CONFIG = ['-c', 'core.quotePath=false', '-c', 'log.showRoot=true', '-c', 'diff.relative=false'];
 
 /** What Git writes for a character in a quoted path. @type {Record<string, string>} */
 const ESCAPES = { a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
@@ -52,11 +56,11 @@ const unquoted = (name) =>
  * part, so that no added line is taken for a header. In the diff of a merge, each line has a sign for every parent, and
  * one that is new has a plus for all of them.
  *
- * @param {string} diff
+ * @param {string} diff @param {boolean} [filled] Leaves out lines without a sign: In a picture there may be millions.
  */
-function parse(diff) {
-  /** @type {AddedLine[]} */
-  let read = [];
+function parse(diff, filled = false) {
+  /** @type {Read} */
+  let read = { lines: [], hides: false };
   const commits = new Map([['', read]]);
   let path = '';
   let line = 0;
@@ -78,10 +82,10 @@ function parse(diff) {
       const gone = signs.includes('-');
       const sign = gone ? '-' : ' ';
       old = old.map((lines, parent) => (signs[parent] === sign ? lines - 1 : lines));
-      added = !gone && !signs.includes(' ');
+      added = !gone && !signs.includes(' ') && !(filled && /^[\0\r]*$/.test(text.slice(old.length)));
 
       if (added) {
-        read.push({ path, line, text: text.slice(old.length), ...(link ? { link } : {}) });
+        read.lines.push({ path, line, text: text.slice(old.length), ...(link ? { link } : {}) });
       }
 
       if (!gone) {
@@ -90,7 +94,7 @@ function parse(diff) {
       }
     } else if (text.startsWith('\\ ')) {
       if (added && left === 0) {
-        read[read.length - 1].open = true;
+        read.lines[read.lines.length - 1].open = true;
       }
     } else if (text.startsWith('diff --')) {
       link = false;
@@ -98,6 +102,8 @@ function parse(diff) {
       link = true;
     } else if (text.startsWith('+++ ')) {
       path = unquoted(text.slice(4).replace(/\t$/, '')).slice(2);
+    } else if (text.startsWith('Binary files ')) {
+      read.hides = true;
     } else {
       const [, ends = '', parents = '', start, room = '1'] =
         /^@@(@*) ((?:-\S+ )+)\+(\d+)(?:,(\d+))? @@\1/.exec(text) ?? [];
@@ -112,7 +118,7 @@ function parse(diff) {
         line = Number(start);
         left = Number(room);
       } else if (commit) {
-        read = [];
+        read = { lines: [], hides: false };
         commits.set(commit, read);
       }
     }
@@ -121,20 +127,109 @@ function parse(diff) {
   return commits;
 }
 
+/** @param {string[]} args For `git diff`. */
+const readDiff = (args) =>
+  /** @type {Read} */ (parse(git([...CONFIG, 'diff', ...FORM, ...args]), args.includes('--text')).get(''));
+
 /** The lines a commit adds. @param {string[]} args For `git diff`. */
-export const addedLines = (args) =>
-  /** @type {AddedLine[]} */ (parse(git([...CONFIG, 'diff', ...FORM, ...args])).get(''));
+export const addedLines = (args) => readDiff(args).lines;
 
 /** Files that are added or changed. @param {string[]} args For `git diff`. */
 export const changedPaths = (args) =>
-  git(['diff', ...args, '--name-only', '--no-renames', '--diff-filter=ACMT', '-z'])
+  git([...CONFIG, 'diff', ...args, '--name-only', '--no-renames', '--diff-filter=ACMT', '-z'])
     .split('\0')
     .filter(Boolean);
+
+/** Files with what they hold, by its name in Git. @param {string[]} args For `git diff`. */
+export function changedFiles(args) {
+  // ":old-mode new-mode old-id new-id status", then the path.
+  const parts = git([
+    ...CONFIG,
+    'diff',
+    ...args,
+    '--raw',
+    '--no-abbrev',
+    '--no-renames',
+    '--diff-filter=ACMT',
+    '-z',
+  ]).split('\0');
+  const files = parts.flatMap((part, index) =>
+    part.startsWith(':') && index % 2 === 0 && !part.startsWith('160000', 8)
+      ? [{ id: part.split(' ')[3], path: parts[index + 1] }]
+      : [],
+  );
+
+  if (files.length === 0) {
+    return [];
+  }
+
+  const sizes = git(['cat-file', '--batch-check=%(objectsize)'], files.map(({ id }) => `${id}\n`).join(''))
+    .trim()
+    .split('\n')
+    .map(Number);
+
+  return files.map(({ path }, index) => ({ path, size: sizes[index] }));
+}
+
+/** A file over this isn't read when Git shows it as binary, and so many bytes are read at once: 50 MB. */
+const MOST = 50 * 1000 ** 2;
+
+/** Signs that no text has: those that control a terminal, and what isn't UTF-8. */
+// eslint-disable-next-line no-control-regex
+const NO_TEXT = /[\x00-\x08\x0e-\x1a\x1c-\x1f\x7f\ufffd]/;
+
+/**
+ * The lines of files that Git shows as binary. One zero byte is enough for that, or a line in `.gitattributes`, so
+ * there may be a text in it. In UTF-16, each letter of English has a zero beside it.
+ *
+ * @param {AddedLine[]} lines @returns {HiddenLine[]}
+ */
+function uncovered(lines) {
+  const read = lines.map((one) => ({
+    ...one,
+    text: one.text.replaceAll('\0', '').replace(/^\ufffd\ufffd/, ''),
+  }));
+  const bytes = new Set(read.filter(({ text }) => NO_TEXT.test(text)).map(({ path }) => path));
+
+  return read.map((one) => ({ ...one, plain: !bytes.has(one.path) }));
+}
+
+/** Names a file to Git. A sign that isn't UTF-8 is lost here, so any may stand in its place. @param {string} path */
+const named = (path) =>
+  path.includes('\ufffd')
+    ? `:(top,glob)${path.replace(/[*?[\]\\]/g, String.raw`\$&`).replace(/\ufffd+/g, '*')}`
+    : `:(top,literal)${path}`;
+
+/** The lines Git shows only as binary in a diff. @param {string[]} args For `git diff`. */
+function hiddenLines(args) {
+  // "-" stands in place of the numbers of lines.
+  const binary = new Set(
+    git([...CONFIG, 'diff', ...args, '--numstat', '--no-textconv', '--no-renames', '--diff-filter=ACMT', '-z'])
+      .split('\0')
+      .flatMap((entry) => (entry.startsWith('-\t-\t') ? [entry.slice(4)] : [])),
+  );
+  /** @type {{ room: number, paths: string[] }[]} */
+  const groups = [];
+
+  for (const { path, size } of changedFiles(args).filter(({ path, size }) => binary.has(path) && size <= MOST)) {
+    const last = groups[groups.length - 1];
+
+    // Windows takes 32,767 characters for a command.
+    if (last && last.room >= size && last.paths.join().length + path.length < 20_000) {
+      last.paths.push(path);
+      last.room -= size;
+    } else {
+      groups.push({ room: MOST - size, paths: [path] });
+    }
+  }
+
+  return groups.flatMap(({ paths }) => uncovered(addedLines(['--text', ...args, '--', ...paths.map(named)])));
+}
 
 /** What is staged. @returns {Source} */
 export function staged() {
   const diff = ['--cached'];
-  /** @type {AddedLine[] | undefined} */
+  /** @type {Read | undefined} */
   let read;
 
   return {
@@ -143,7 +238,8 @@ export function staged() {
     after: ':',
     email: () => /<(.*)> \d+ [+-]\d+$/.exec(askGit('var', 'GIT_AUTHOR_IDENT'))?.[1] ?? '',
     paths: () => changedPaths(diff),
-    lines: () => (read ??= addedLines(diff)),
+    lines: () => (read ??= readDiff(diff)).lines,
+    hidden: () => ((read ??= readDiff(diff)).hides ? hiddenLines(diff) : []),
   };
 }
 
@@ -178,7 +274,7 @@ export function sourcesOf(commits) {
     return [];
   }
 
-  /** The lines of some commits, not of all at once: They may be too many to keep. @type {Map<string, AddedLine[]>} */
+  /** The lines of some commits, not of all at once: They may be too many to keep. @type {Map<string, Read>} */
   let read = new Map();
   let group = -1;
   const readFor = (/** @type {number} */ index) => {
@@ -208,6 +304,7 @@ export function sourcesOf(commits) {
     const parents = before.split(' ').filter(Boolean);
     // A first commit has the empty tree before it.
     const parent = () => parents[0] ?? git(['hash-object', '-t', 'tree', '--stdin'], '').trim();
+    const mine = () => readFor(index).get(commit) ?? { lines: [], hides: false };
 
     return {
       get diff() {
@@ -220,7 +317,8 @@ export function sourcesOf(commits) {
       commit,
       email: () => email,
       paths: () => changed.get(commit) ?? [],
-      lines: () => readFor(index).get(commit) ?? [],
+      lines: () => mine().lines,
+      hidden: () => (mine().hides ? hiddenLines([parent(), commit]) : []),
     };
   });
 }

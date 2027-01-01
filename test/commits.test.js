@@ -1,9 +1,11 @@
 // What is checked in a commit besides its message and its texts.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { MAKES_REPOSITORY, TOKEN, begin, config, dir, env, git, read, run, solo, write } from './repository.js';
+import { pathToFileURL } from 'node:url';
+import { BIN, MAKES_REPOSITORY, TOKEN, begin, config, dir, env, git, read, run, solo, write } from './repository.js';
 
 test('staged files go through their commands, and unstaged work stays', () => {
   write(
@@ -497,4 +499,79 @@ test('staged commands in a linked worktree have their own repositories', () => {
   assert.equal(inTree('show', '--format=', '--name-only').output, 'b.txt\n');
   assert.equal(inTree('status', '--porcelain').output, '');
   assert.equal(git('config', 'core.bare').output, 'false\n');
+});
+
+test('a file that Git shows as binary is read for secrets and conflicts too', () => {
+  config('{ commitMessage: false, secrets: true, conflicts: true, whitespace: true }');
+  begin();
+  const utf16 = (/** @type {string} */ text) => Buffer.from(`\uFEFF${text}`, 'utf16le');
+  /** @param {string | Buffer} content @param {string} [attributes] */
+  const added = (content, attributes = '') => {
+    write('.gitattributes', attributes);
+    writeFileSync(join(dir, 'a.txt'), content);
+    git('add', '-f', 'a.txt', '.gitattributes');
+    return solo('pre-commit');
+  };
+
+  const named = `password = "${['k7Qz2Xv9', 'Lm4Rt8Wp'].join('')}"\n`;
+  git('config', 'diff.count.textconv', 'wc -c <');
+
+  for (const [content, attributes] of /** @type {[string | Buffer, string?][]} */ ([
+    [`one\n${TOKEN}\n`, 'a.txt -diff\n'],
+    [`one\n${TOKEN}\n`, 'a.txt binary\n'],
+    [`one\n${TOKEN}\n`, 'a.txt diff=count\n'],
+    [`\0\n${TOKEN}\n`],
+    [utf16(`one\n${TOKEN}\n`)],
+    [`\0\n${named}`],
+  ])) {
+    const { status, output } = added(content, attributes);
+    assert.equal(status, 1, `${attributes}: ${output}`);
+    assert.match(output, / in a\.txt:2 secrets/);
+  }
+
+  assert.match(added('one\n<<<<<<< HEAD\n', 'a.txt -diff\n').output, /conflict marker "<<<<<<<" left in a\.txt:2/);
+  // Among other bytes, what only may be a secret is left alone.
+  assert.equal(added(`\x01\x02\0\n${named}`).status, 0);
+  assert.equal(added(`\0\none \n`).status, 0, 'only these two checks read it');
+});
+
+test('the bytes of a program are no secret and no conflict by chance', () => {
+  config('{ commitMessage: false, secrets: true, conflicts: true }');
+  begin();
+  const head = ['-----BEGIN RSA', 'PRIVATE KEY-----'].join(' ');
+  const added = (/** @type {string} */ text) => {
+    writeFileSync(join(dir, 'a.bin'), `\x01\x02\0\n${text}`);
+    git('add', '-f', 'a.bin');
+    return solo('pre-commit');
+  };
+
+  assert.equal(added(`${head}\0no key\n`).status, 0);
+  const { status, output } = added(`${head}\n${'aB3/'.repeat(16)}\n`);
+  assert.equal(status, 1);
+  assert.match(output, /private key in a\.bin:2 [\s\S]*secrets\.ignore/);
+  assert.equal(added('<<<<<<<\n').status, 0);
+  assert.equal(added('<<<<<<< HEAD\none\n>>>>>>> two\n').status, 1);
+});
+
+test('a file shown as binary is read whatever its name and the folder of Solo', () => {
+  config('{ commitMessage: false, secrets: true }');
+  begin();
+  mkdirSync(join(dir, 'sub'));
+  write('sub/solo.config.js', 'export default { commitMessage: false, secrets: true };\n');
+  write('sub/a.bin', `\0\n${TOKEN}\n`);
+  git('add', '-f', 'sub');
+  git('config', 'diff.relative', 'true');
+  const below = run(process.execPath, [
+    '-e',
+    `process.chdir('sub'); process.argv.push('solo', 'pre-commit'); import('${pathToFileURL(BIN).href}')`,
+  ]);
+  assert.match(below.output, /GitHub token in sub\/a\.bin:2/);
+  git('rm', '-q', '-r', '-f', 'sub');
+
+  // Not every file system takes such a name, but Git does.
+  write('b.bin', `\0\n${TOKEN}\n`);
+  const id = git('hash-object', '-w', 'b.bin').output.trim();
+  const entry = Buffer.concat([Buffer.from(`100644 ${id}\tna`), Buffer.from([0xef]), Buffer.from('ve.bin\0')]);
+  execFileSync('git', ['update-index', '-z', '--add', '--index-info'], { cwd: dir, env, input: entry });
+  assert.match(solo('pre-commit').output, /GitHub token in na.+ve\.bin:2/);
 });
