@@ -15,7 +15,10 @@
  */
 
 /** Scripts written without spaces, where a zero-width one shows where a line may break. */
-const UNSPACED = String.raw`[\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Tibetan}\p{scx=Javanese}\p{scx=Balinese}]`;
+const UNSPACED = String.raw`[\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Tibetan}\p{scx=Javanese}\p{scx=Balinese}\p{scx=Han}\p{scx=Hira}\p{scx=Kana}]`;
+
+/** A place where a line may break. Beside a script without spaces it is meant, also with a tag or a name between. */
+const ZERO_WIDTH_SPACE = String.raw`\u200B(?<!${UNSPACED}[^\n]{0,80}\u200B)(?![^\n]{0,80}${UNSPACED})`;
 
 const code = (/** @type {string} */ found) =>
   `U+${(found.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
@@ -35,7 +38,7 @@ export const BASIC = {
   },
   // The joiners U+200C and U+200D stay: Emoji and many scripts need them.
   invisible: {
-    pattern: new RegExp(String.raw`(?<!${UNSPACED})\u200B(?!${UNSPACED})|[\u2060\uFEFF]`, 'gu'),
+    pattern: new RegExp(`${ZERO_WIDTH_SPACE}|[\\u2060\\uFEFF]`, 'gu'),
     say: (found) => `there is an invisible character, ${code(found)},`,
     hint: 'Delete it. If it is meant, write it so that it can be seen, such as "&#x200B;" in Markdown.',
   },
