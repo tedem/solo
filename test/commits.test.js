@@ -645,6 +645,8 @@ test('tokens of more services are found by their form', () => {
     `glrt-${some(8)}-${some(11)}`,
   ];
   write('c.js', `${real.join('\n')}\n`);
+  // Made to take long: Each place where a token may begin looked at all the rest.
+  write('d.js', `${'-ghs_1_a'.repeat(40_000)}\n${'-glrt-'.repeat(40_000)}\n`);
   const examples = [
     'hvs.calculateTotalVoltageOfPhase2()',
     '"gldt-database-table-2024-01-01.csv"',
@@ -670,7 +672,9 @@ test('tokens of more services are found by their form', () => {
   ];
   write('b.js', `${examples.join('\n')}\n`);
   git('add', '-A');
+  const start = performance.now();
   const { output } = solo('pre-commit');
+  assert.ok(performance.now() - start < 5000, 'long lines');
   const found = [...output.matchAll(/✕ (.+?) in\s+a\.js:\d+/g)].map(([, name]) => name);
   assert.deepEqual(found, Object.keys(tokens));
   assert.deepEqual(

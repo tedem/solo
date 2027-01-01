@@ -164,9 +164,10 @@ export const SECRETS = {
     /dW50cnVzdGVkIGNvbW1lbnQ6IHJzaWdu[I]GVuY3J5cHRlZCBzZWNyZXQga2V5|untrusted[ ]comment: (?:minisign|rsign) encrypted secret key/,
   // Not the one in the documentation of AWS.
   'AWS key': /\b(?:AKIA|ASIA)(?![0-9A-Z]{9}EXAMPLE\b)[0-9A-Z]{16}\b/,
-  'GitHub token': /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|ghs_\d+_[\w-]+\.[\w-]+\.[\w-]{20,}|github_pat_[A-Za-z0-9_]{60,})/,
+  'GitHub token':
+    /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|ghs_\d+_[\w-]{1,2000}\.[\w-]{1,2000}\.[\w-]{20,}|github_pat_[A-Za-z0-9_]{60,})/,
   'GitLab token':
-    /\bglpat-[\w-]{20,}|\bgl(?:dt|rt|rtr|cbt|jsrt|ptt|ft|imt|agent|wt|soat|oas)-(?=[\w.-]*[A-Z\d])[\w.-]{20,}/,
+    /\bglpat-[\w-]{20,}|\bgl(?:dt|rt|rtr|cbt|jsrt|ptt|ft|imt|agent|wt|soat|oas)-(?=[\w.-]{0,300}[A-Z\d])[\w.-]{20,}/,
   'npm token': /\bnpm_[A-Za-z0-9]{36}\b/,
   'PyPI token': /\bpypi-AgE[\w-]{80,}/,
   'RubyGems key': /\brubygems_[0-9a-f]{48}\b/,
