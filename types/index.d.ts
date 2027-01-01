@@ -65,6 +65,11 @@ export interface WhitespaceConfig extends IgnoreConfig {
   eol?: 'lf' | 'crlf' | false;
 }
 
+export interface FileNamesConfig extends IgnoreConfig {
+  /** Whether names that Windows can't store count, such as `aux.js` and `a:b.js`. On by default. */
+  windows?: boolean;
+}
+
 export interface AuthorConfig {
   /** The addresses to commit with, as globs or regular expressions: `*@example.com`. */
   emails?: (string | RegExp)[];
@@ -257,8 +262,8 @@ export interface SoloConfig {
   todos?: boolean | TodosConfig;
   /** Stops a commit that adds spaces at the end of a line, other line ends, or a file without a last newline; off unless set. */
   whitespace?: boolean | WhitespaceConfig;
-  /** Stops a commit with two names that differ only in capitals; off unless set. */
-  fileNames?: boolean | IgnoreConfig;
+  /** Stops a commit with a name that Windows can't store, or two that differ only in capitals; off unless set. */
+  fileNames?: boolean | FileNamesConfig;
   /** Stops a commit with an author's address that is made up, or not one of yours; off unless set. */
   author?: boolean | AuthorConfig;
   /** Stops a commit with a file over this size, `'5 MB'` for `true`; off unless set. */

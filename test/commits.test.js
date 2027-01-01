@@ -928,3 +928,31 @@ test('leftovers of more languages and forms stay out of a commit', () => {
   assert.deepEqual(found('a.swift', ['let _ = Self._printChanges()']), [1]);
   assert.deepEqual(found('a.rs', ['dbg![a];', '*x = dbg!(y);', '// dbg!(y)']), [1, 2]);
 });
+
+test('names that not every system can store are found', () => {
+  config('{ fileNames: true }');
+  // On macOS, Git would write both of two such names in one way.
+  git('config', 'core.precomposeUnicode', 'false');
+  const blob = run('git', ['hash-object', '-w', '--stdin'], 'x').output.trim();
+  const found = (/** @type {string[]} */ ...paths) => {
+    paths.forEach((path) => git('update-index', '--add', '--cacheinfo', `100644,${blob},${path}`));
+    const { output } = solo('pre-commit');
+    paths.forEach((path) => git('update-index', '--force-remove', path));
+    return output.replace(/\s+/g, ' ');
+  };
+  assert.match(found('src/aux.js', 'src/nul'), /src\/aux\.js has a name that Windows keeps for a device/);
+  assert.match(found('a:b.js'), /a:b\.js has ":" in its name/);
+  assert.match(found('a\tb'), /a<U\+0009>b has U\+0009 in its name/);
+  assert.match(found('dir./a.js', 'dir./b.js'), /1 problem .*dir\. ends in a period/);
+  assert.match(found('a '), /ends in a space/);
+  assert.match(found('caf\u00E9.js', 'cafe\u0301.js'), /differ only in how their letters are stored/);
+  assert.match(found('\u00C9.js', 'e\u0301.js'), /differ only in capitals and in how their letters are stored/);
+  assert.match(found('\u0130.js', 'I\u0307.js'), /differ only in how their letters are stored/);
+  assert.match(found('a\nb.js', 'A\nb.js'), /A<U\+000A>b\.js and a<U\+000A>b\.js differ only in capitals/);
+  assert.match(found('a\\b.js'), /a\\b\.js has "\\" in its name/);
+  assert.match(found('pages/[id].js', 'console.js', 'com10.txt', '.env.example'), /1 passed/);
+
+  config('{ fileNames: { windows: false } }');
+  assert.match(found('aux.c', 'Foo::Bar.3pm'), /1 passed/);
+  assert.match(found(`${'x'.repeat(256)}`), /over 255 bytes, which Linux can't store/);
+});

@@ -78,7 +78,7 @@ Each part is an option of its own. A check that isn't in the file doesn't run, e
 | `debug`             | Stops a commit that adds `console.log`, `debugger`, `dd()`, `dbg!`, and the like                                                                                                           | Off          |
 | `todos`             | Stops a commit that adds a `TODO`, `FIXME`, or `HACK` without an issue, such as `TODO: #12`                                                                                                | Off          |
 | `whitespace`        | Stops a commit that adds spaces at the end of a line, Windows line ends, or a file without a last newline                                                                                  | Off          |
-| `fileNames`         | Stops a commit with two names that differ only in capitals, which macOS and Windows take for one                                                                                           | Off          |
+| `fileNames`         | Stops a commit with a name that Windows can't store, such as `aux.js` or `a:b.js`, or with two that differ only in capitals, which macOS and Windows take for one                          | Off          |
 | `fileSize`          | Stops a commit with a file over this size                                                                                                                                                  | Off          |
 | `lockfile`          | Stops a commit that changes the dependencies in `package.json` or `composer.json` without the lock file                                                                                    | Off          |
 | `author`            | Stops a commit with an author's address made up from the name of the computer, or not among yours                                                                                          | Off          |
@@ -176,7 +176,7 @@ export default defineConfig({
   },
   todos: { pattern: /\b(TODO|LATER)\b/, issue: /ABC-\d+/ },
   whitespace: { eol: false, ignore: ['vendor/**'] },
-  fileNames: { ignore: ['legacy/**'] },
+  fileNames: { windows: false, ignore: ['legacy/**'] },
   fileSize: { max: '10 MB', ignore: ['*.psd'] },
   lockfile: { ignore: ['examples/**'] },
   author: { emails: ['*@example.com'] },
@@ -207,6 +207,8 @@ Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, suc
 `conflicts` also finds a conflict that is half solved, with only `=======` or `|||||||` left. In texts, such as Markdown, these may be a heading or a table, and pass, and so does a heading of up to seven letters in a comment or a text of several lines in a program.
 
 `invisible` finds the characters that turn the direction of a text, in every file, and those that can carry a hidden text, and in code also others that can't be seen, such as U+200B. Soft hyphens (U+00AD) pass. What Arabic, Hebrew, Persian, and other scripts need is left alone, and so are emoji.
+
+`fileNames` also stops a name over 255 bytes, which Linux can't store. With `windows: false`, names that only Windows can't store pass.
 
 `debug` looks for these, and passes a line that is a comment as a whole:
 

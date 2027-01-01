@@ -26,7 +26,7 @@ export default defineConfig({
   // debug: true, // no console.log, dd(), and the like left behind
   // todos: true, // no TODO without an issue, such as "TODO: #12"
   // whitespace: true, // no spaces at the end of a line, no Windows line ends
-  // fileNames: true, // no two names that differ only in capitals
+  // fileNames: true, // no names that Windows can't store, and no two that differ only in capitals
   // author: true, // an author's address that is set, not made up
   // text: { style: 'strict' }, // one writing style in Markdown and text files; plain mistakes are found without it
   // branch: true, // main, or a name such as feat/dark-theme

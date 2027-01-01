@@ -979,9 +979,42 @@ function whitespace(setting, source) {
   }));
 }
 
-/** @param {true | import('../types/index.js').IgnoreConfig} setting @param {Source} source @returns {Found[]} */
+/** What Windows keeps for devices, whatever ending follows. */
+const DEVICE = /^(?:con|prn|aux|nul|com[1-9\u00B9\u00B2\u00B3]|lpt[1-9\u00B9\u00B2\u00B3])(?:\.|$)/i;
+
+/** The most bytes a name may have on Linux. macOS and Windows count letters. */
+const LONGEST = 255;
+
+/** Why a file or folder can't have a name everywhere, or an empty string. @param {string} name @param {boolean} windows */
+function wrongName(name, windows) {
+  if (Buffer.byteLength(name) > LONGEST) {
+    return `has a name over ${LONGEST} bytes, which Linux can't store`;
+  }
+
+  if (!windows) {
+    return '';
+  }
+
+  // eslint-disable-next-line no-control-regex -- Windows refuses them.
+  const [sign] = /[<>:"|?*\\\u0001-\u001F]/.exec(name) ?? [];
+
+  return sign
+    ? `has ${sign < ' ' ? codePoint(sign) : `"${sign}"`} in its name, which Windows can't store`
+    : DEVICE.test(name)
+      ? 'has a name that Windows keeps for a device'
+      : /[. ]$/.test(name)
+        ? `ends in a ${name.endsWith('.') ? 'period' : 'space'}, which Windows leaves out`
+        : '';
+}
+
+/** A path in one line. @param {string} path */
+// eslint-disable-next-line no-control-regex -- They would break the line.
+const shown = (path) => path.replace(/[\u0001-\u001F]/g, (sign) => `<${codePoint(sign)}>`);
+
+/** @param {true | import('../types/index.js').FileNamesConfig} setting @param {Source} source @returns {Found[]} */
 function fileNames(setting, source) {
-  const ignored = matcher(settings(setting).ignore);
+  const { ignore, windows = true } = settings(setting);
+  const ignored = matcher(ignore);
   const changed = source.paths().filter((path) => !ignored(path));
 
   if (changed.length === 0) {
@@ -991,28 +1024,52 @@ function fileNames(setting, source) {
   const all = git(source.commit ? ['ls-tree', '-r', '--name-only', '-z', source.commit] : ['ls-files', '-z'])
     .split('\0')
     .filter(Boolean);
-  /** Each folder and file by its name in lowercase, as macOS and Windows see it. @type {Map<string, Set<string>>} */
+  /** Each folder and file by its name as macOS and Windows see it. @type {Map<string, Set<string>>} */
   const seen = new Map();
+  const keyOf = (/** @type {string} */ part) => part.normalize('NFC').toLowerCase();
   const parts = (/** @type {string} */ path) =>
     path.split('/').map((_, index, names) => names.slice(0, index + 1).join('/'));
 
   for (const part of new Set(all.flatMap(parts))) {
-    const key = part.toLowerCase();
+    const key = keyOf(part);
     seen.set(key, (seen.get(key) ?? new Set()).add(part));
   }
 
   const clashes = new Set(
     changed.flatMap((path) => {
       // The first part that clashes says it all: What is in two such folders clashes as well.
-      const part = parts(path).find((one) => (seen.get(one.toLowerCase())?.size ?? 0) > 1);
-      return part ? [[...(seen.get(part.toLowerCase()) ?? [])].sort().join(' and ')] : [];
+      const part = parts(path).find((one) => (seen.get(keyOf(one))?.size ?? 0) > 1);
+      return part ? [keyOf(part)] : [];
+    }),
+  );
+  // Once for a folder, whatever is in it.
+  const wrong = new Map(
+    changed.flatMap((path) => {
+      const names = path.split('/');
+      const index = names.findIndex((name) => wrongName(name, windows));
+      return index < 0 ? [] : [[names.slice(0, index + 1).join('/'), wrongName(names[index], windows)]];
     }),
   );
 
-  return [...clashes].map((names) => ({
-    text: `${names} differ only in capitals`,
-    hint: 'macOS and Windows take them for one, Linux for two. Rename one with "git mv".',
-  }));
+  return [
+    ...[...wrong].map(([path, why]) => ({
+      text: `${shown(path)} ${why}`,
+      hint: 'Git can\'t check it out there. Rename it with "git mv".',
+    })),
+    ...[...clashes].map((key) => {
+      const names = [...(seen.get(key) ?? [])].sort();
+      const inCapitals = new Set(names.map((name) => name.normalize('NFC'))).size > 1;
+      const inForm =
+        new Set(names.map((name) => name.toLowerCase())).size > 1 ||
+        new Set(names.map((name) => name.normalize('NFC'))).size < names.length;
+      const how = [...(inCapitals ? ['in capitals'] : []), ...(inForm ? ['in how their letters are stored'] : [])];
+
+      return {
+        text: `${names.map(shown).join(' and ')} differ only ${how.join(' and ')}`,
+        hint: `macOS ${inForm ? 'takes' : 'and Windows take'} them for one, Linux for two. Rename one with "git mv".`,
+      };
+    }),
+  ];
 }
 
 /**

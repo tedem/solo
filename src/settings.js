@@ -263,7 +263,10 @@ const SETTINGS = /** @satisfies {Kinds<import('../types/index.js').SoloConfig>} 
       }),
     ),
   ],
-  fileNames: [...FLAG, object(IGNORE)],
+  fileNames: [
+    ...FLAG,
+    object(/** @satisfies {Kinds<import('../types/index.js').FileNamesConfig>} */ ({ ...IGNORE, windows: FLAG })),
+  ],
   fileSize: [
     ...FLAG,
     BYTES,
