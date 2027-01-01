@@ -300,22 +300,159 @@ const BLOCKS = {
 };
 /** A glob, such as `src/**`, opens none. Texts like the one after `<<EOF` end with their own word. */
 const OPENS =
-  /(?<![^\s;{}(),])\/\*|"{3}|'{3}|`|<!--|^=begin\b|--\[\[|#\[\[|\{-|<#|\(\*|<<[-~<]?[ \t]*(?:["'\\](?<quoted>\w+)|(?<word>[A-Za-z_]\w*))["']?/gm;
+  /(?<![^\s;{}(),])\/\*|"{3}|'{3}|`|<!--|^=begin\b|--\[\[|#\[\[|\{-|<#|\(\*|<<[-~<]?[ \t]*(?:(?<mark>["'])(?<quoted>\w+)\k<mark>|\\(?<escaped>\w+)|(?<word>[A-Za-z_]\w*))/gm;
 /** What opens nothing, whatever is in it: a comment to the end of the line, a text on one line, and a sign in a pattern. */
 const PASSED = /\/\/.*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[\\/]`/;
 const OPENS_IN_SCRIPT = new RegExp(`${PASSED.source}|${OPENS.source}`, 'gm');
 const SHELL = /\.(?:sh|bash|zsh|ksh)$|(?:^|\/)[^.]+$/;
 
+/** A program for the shell by its ending. Without one, it may be any other, such as a `Jenkinsfile`. */
+const SHELL_SCRIPT = /\.(?:sh|bash|zsh|ksh)$/;
+
+/**
+ * Where a text in quotation marks may go on over several lines: what opens one, and what opens nothing there, such as a
+ * comment, a text on one line, or a sign behind a backslash. From the first `doubt` on, Solo can't tell what a sign does.
+ *
+ * @type {{ files: RegExp, pattern: RegExp, doubt?: RegExp }[]}
+ */
+const QUOTES = [
+  {
+    files: SHELL_SCRIPT,
+    opens: /["']/,
+    passed: /(?<![^\s;&|()])#.*|\\[^]|"(?:[^"\\\n]|\\.)*"|'[^'\n]*'/,
+    // A "#" in a pattern, and a word of several parts behind "<<".
+    doubt: /[(|]#|<<-?[ \t]*(?:["'][^"'\n]*[^\w"'\n]|\\?\w+[^\w\s;|&)<>]|[^\w\s"'\\<-])/,
+  },
+  {
+    files: /\.(?:rb|rake)$/,
+    opens: /["']/,
+    passed: /(?<![^\s;&|()])#.*|\\[^]|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/,
+    // A text or a pattern in signs of its own, which may go on over several lines.
+    doubt: /%[qQwWiIrxs]?[^\w\s"'%=.,;)\]}-]|(?:^|[\s(,=~])\/(?:[^/\\\n]|\\.)*$|<<[-~]?["'][^"'\n]*[^\w"'\n]/m,
+  },
+  {
+    files: /(?<!\.blade)\.php$/,
+    opens: /["']/,
+    passed: /\/\/.*|(?<![^\s;&|()])#.*|\\[^]|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/,
+    // An attribute is no comment, and a comment may stand where a glob could.
+    doubt: /#\[|[^\s;{}(),*/]\/\*/,
+  },
+  {
+    files: /\.rs$/,
+    opens: /(?<!\w)b?r#*"|"/,
+    passed: /\/\/.*|\\[^]|'(?:[^'\\\n]|\\.)'|"(?:[^"\\\n]|\\.)*"/,
+    // A comment there, or one in another.
+    doubt: /[^\s;{}(),*/]\/\*|\/\*(?:(?!\*\/)[^])*?\/\*/,
+  },
+  {
+    files: /\.cs$/,
+    opens: /\$?@\$?"/,
+    passed: /\/\/.*|(?:(?<!@)\$|(?<!["@$]))"(?!"")(?:[^"\\\n]|\\.)*(?:"(?!")|\\?$)|'(?:[^'\\\n]|\\.)*'/,
+  },
+  {
+    files: /\.(?:c|cc|cpp|cxx|h|hh|hpp)$/,
+    opens: /(?<!\w)(?:u8|[uUL])?R"[^\s()\\"]{0,16}\(/,
+    passed: /\/\/.*|(?<!R)"(?:[^"\\\n]|\\.)*(?:"|\\?$)|(?<!\w)'(?:[^'\\\n]|\\.)*'/,
+  },
+].map(({ files, opens, passed, doubt }) => ({
+  files,
+  doubt,
+  pattern: new RegExp(`${passed.source}|(?<text>${opens.source})|${OPENS.source}`, 'gm'),
+}));
+
+/** What may stand on a line before one sign that opens a text. Behind other signs, it may be in a pattern. */
+const BEFORE_TEXT = /^(?:[^\\/~%?`]*[\s=(,])?$/;
+/** What may stand behind one that closes it. */
+const BEHIND_TEXT = /^(?:[ \t]*(?:\r?\n|$|[;,.:)\]}|&>])|[ \t]+["'$-])/;
+
+/**
+ * What closes a text in quotation marks, and where, or -1 when nothing does.
+ *
+ * @param {string} path @param {string} text @param {string} opener @param {number} start Behind the opener.
+ * @returns {[string, number]}
+ */
+function endOfText(path, text, opener, start) {
+  const [, hashes] = /r(#*)"$/.exec(opener) ?? [];
+  const [, word] = /R"(.*)\($/.exec(opener) ?? [];
+  const closes = word === undefined ? opener.slice(-1) + (hashes ?? '') : `)${word}"`;
+  let end = text.indexOf(closes, start);
+
+  // In C#, two of them stand for one in such a text.
+  while (opener.includes('@') && end > 0 && text[end + 1] === '"') {
+    end = text.indexOf(closes, end + 2);
+  }
+
+  // In the others, a backslash takes away what the sign behind it means, but not here in the shell.
+  const escapes = opener.length === 1 && !(opener === "'" && SHELL_SCRIPT.test(path));
+
+  while (escapes && end > 0 && /(?<!\\)(?:\\\\)*\\$/.test(text.slice(Math.max(start, end - 20), end))) {
+    end = text.indexOf(closes, end + 1);
+  }
+
+  return [closes, end];
+}
+
+/**
+ * Whether one sign opens a text and another closes it, as far as what stands beside them tells. Code in a text has signs
+ * of its own.
+ *
+ * @param {string} text @param {number} start Behind the opener. @param {number} end
+ */
+function isSure(text, start, end) {
+  const before = text.slice(text.lastIndexOf('\n', start - 2) + 1, start - 1);
+
+  return (
+    end >= 0 &&
+    BEFORE_TEXT.test(before) &&
+    BEHIND_TEXT.test(text.slice(end + 1, end + 80)) &&
+    !/\$\(|`|#\{|\{\$|\$\{/.test(text.slice(start, end))
+  );
+}
+
 /** The comments and texts of several lines in a file, each from where it begins to where it ends. @param {string} path @param {string} text */
 function blocksOf(path, text) {
   /** @type {[number, number][]} */
   const blocks = [];
-  const open = new RegExp(SCRIPT.test(path) ? OPENS_IN_SCRIPT : OPENS);
+  const quotes = SCRIPT.test(path) ? undefined : QUOTES.find(({ files }) => files.test(path));
+  const open = new RegExp(SCRIPT.test(path) ? OPENS_IN_SCRIPT : (quotes?.pattern ?? OPENS));
   /** What is closed nowhere below, so as not to look for it again. */
   const never = new Set();
+  /** Once one sign can't be told, neither can those after it: Each may open a text or close one. */
+  let isLost = false;
+  // Outside of PHP, a template has the apostrophes of a text.
+  const template = path.endsWith('.php') ? (/^(?:#!.*\n)?<\?/.test(text) ? text.indexOf('?>') : 0) : -1;
+  const doubt = quotes?.doubt ? text.search(quotes.doubt) : -1;
+  const isIn = (/** @type {number} */ end) => [template, doubt].every((place) => place < 0 || end < place);
 
   for (let found = open.exec(text); found; found = open.exec(text)) {
-    const { quoted, word = quoted } = found.groups ?? {};
+    const { escaped, quoted = escaped, word = quoted, text: opener } = found.groups ?? {};
+
+    if (opener?.length === 1) {
+      /** @type {[string, number]} */
+      const [closes, end] = isLost ? ['', -1] : endOfText(path, text, opener, open.lastIndex);
+      isLost ||= !isSure(text, open.lastIndex, end) || !isIn(end);
+
+      if (!isLost) {
+        blocks.push([open.lastIndex, end]);
+        open.lastIndex = end + closes.length;
+      }
+
+      continue;
+    }
+
+    if (opener !== undefined) {
+      const [closes, end] = never.has(opener) ? ['', -1] : endOfText(path, text, opener, open.lastIndex);
+
+      if (end < 0) {
+        never.add(opener);
+      } else {
+        blocks.push([open.lastIndex, end]);
+        open.lastIndex = end + closes.length;
+      }
+
+      continue;
+    }
+
     const block = BLOCKS[found[0]];
     const closes = word ?? block?.closes;
 
@@ -324,8 +461,15 @@ function blocksOf(path, text) {
       !closes ||
       never.has(closes) ||
       (block?.files && !block.files.test(path)) ||
+      // Only PHP has a text behind three of them. In the shell, it is a word.
+      (word && found[0].startsWith('<<<') && !path.endsWith('.php')) ||
       (!quoted && word && !/^[A-Z_]/.test(word) && !SHELL.test(path))
     ) {
+      // It may open a text all the same, unless it is a word in the shell.
+      isLost ||=
+        word !== undefined &&
+        /^<<[-~<]?\S/.test(found[0]) &&
+        !(found[0].startsWith('<<<') && quotes?.files === SHELL_SCRIPT);
       continue;
     }
 
@@ -338,6 +482,7 @@ function blocksOf(path, text) {
 
     if (end < 0) {
       never.add(closes);
+      isLost ||= word !== undefined;
     } else {
       blocks.push([start, end]);
       open.lastIndex = end + closes.length;

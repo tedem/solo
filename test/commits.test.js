@@ -766,6 +766,88 @@ test('a conflict that is half solved is found, and a heading is none', () => {
     'c.sh': 'cat <<eof\nInstall\n=======\neof',
   };
   Object.entries(more).forEach(([path, text]) => assert.equal(found(path, `${text}\n`), '', path));
+  const texts = {
+    'd.sh': '# It\'s a comment\necho "Install\n=======\nmore"',
+    'e.sh': "echo 'Install\n=======\nmore'",
+    'b.php': '<?php // It\'s\n$a = "Usage\n=======\n\\"more\\"";',
+    'b.rb': 'a = "\nUsage\n=======\n"',
+    'a.rs': 'let a: &\'a str = r#"\nUsage\n=======\n"#;',
+    'b.rs': 'let a = \'"\';\nlet b = "\nUsage\n=======\n";',
+    'b.cpp': 'auto a = R"x(\nUsage\n=======\n)x";',
+    'a.cs': 'var a = @"\nUsage\n=======\n";',
+    'b.cs': 'var a = """\nUsage\n=======\n""";',
+    'd.cs': 'var a = @"\nsay ""one""\nUsage\n=======\n";',
+    'l.sh': 'log "one" "Usage\n=======\n$a" "two"',
+  };
+  Object.entries(texts).forEach(([path, text]) => assert.equal(found(path, `${text}\n`), '', path));
+  /** @type {Record<string, string>} */
+  const code = {
+    'f.sh': 'echo "one"\nrun\n=======\necho "two"',
+    'g.sh': "# don't\nrun\n=======\n# can't",
+    'c.php': '$a = "one";\nrun();\n=======\n$b = "two";',
+    'c.rs': "fn a<'a>() {}\nrun();\n=======\nlet b = 'x';",
+    'c.cs': 'var a = @"one";\nrun();\n=======\nvar b = "two";',
+    // Signs that open nothing, each below a line as short as a heading.
+    'h.sh': 'grep -q x <<<"one two"; then\na\nfi\n=======\necho "b"',
+    'i.sh': 'read a b <<< "one two"\nfi\n=======\necho "b"',
+    'j.sh': "tr -d '\\'\nfi\n=======\necho 'b'",
+    'k.sh': "a=1;# don't\nfi\n=======\necho 'b'",
+    'c.rb': 'log << "some text"\nend\n=======\nputs "b"',
+    'd.rb': 's.sub(/"/, \'\')\nend\n=======\nputs "b"',
+    'e.rb': "%w[don't]\nend\n=======\nputs 'b'",
+    'a.blade.php': "<p>Don't</p>\n@else\n=======\n<p>Can't</p>",
+    'b.blade.php': '<p class="a\n@else\n=======\nb"></p>',
+    'd.php': "<?php a(); ?>\n<p>' one</p>\n<br>\n=======\n<p>' two</p>",
+    // Above and below, the same signs in an argument or a pattern, which open no text.
+    ...Object.fromEntries(
+      [
+        `v=$(a | cut -d'"' -f4)`,
+        `awk -F'"' '{ print $2 }' a`,
+        `sed s/'"'//g a`,
+        `a=$a"`,
+        `[[ $a =~ ["'] ]]`,
+        `echo "$(a "b")" "`,
+        `cut -d"'" a`,
+      ].map((line, index) => [`n${index}.sh`, `${line}\nfi\n=======\n${line}\nfi`]),
+    ),
+    ...Object.fromEntries(
+      [
+        `x.gsub(/['"]/, '')`,
+        `x.gsub(/[^"]/, '')`,
+        `x.gsub(/[,"]/, '')`,
+        `x =~ /a="(.*)/`,
+        `x == ?"`,
+        `a = %(it's "a)`,
+      ].map((line, index) => [`n${index}.rb`, `${line}\nend\n=======\n${line}\nend`]),
+    ),
+    'n.sh': `v=$(a | cut -d'"' -f4)\nfi\n=======\nmsg="one\ntwo"`,
+    // Signs in a text or a pattern that seem to open or close one.
+    'o.sh': 'ids="$(\n  for a in *; do\n    cut -d " " -f1 $a\n  done\n=======\n  done\n)"',
+    'p.sh': '[[ $l =~ ^(#) ]] && msg="\none\n"\na\nfi\n=======\nfi\necho " $a"',
+    'q.sh': 'cat <<END-IT\n "a\nEND-IT\nb "\nfi\n=======\nfi\necho " $a"',
+    'o.rb': 'a = "#{\n  a.join(", ")\n  end\n=======\n  end\n}"',
+    'p.rb': 'T = <<~eos\n  a "\neos\nend\n=======\nend\nputs a.join(", ")',
+    'q.rb': 'RE = /\n  "\n  (.*)\n/x\nend\n=======\nend\nputs a.join(", ")',
+    'r.rb': 'a = %(\n 6 " x\n)\nend\n=======\nend\nputs a.join(", ")',
+    'o.php': '<?php function f(#[A] $a = "\nx\n") {}\n}\n=======\n}\nimplode(", ", $a);',
+    'p.php': '<?php $a = <<<sql\n  a = "\nsql;\n}\n=======\n}\nf(", ");',
+    'o.rs': 'let a = b[/* x\n " */ 1];\n}\n=======\n}\nv.join(", ")',
+    'o.cs': 'var a = $"{user}@";\nelse\n=======\nelse\nvar b = "c";',
+    'n.php': `<?php $a = [/* 'x */];\n}\n=======\n$a = [/* 'x */];\n}`,
+    Jenkinsfile: "// don't\nnode {\n=======\nsh 'a'",
+  };
+  // Made to take long: Each text looked back at all before it.
+  code['long.rs'] = `let c = f?("\\n");\nlet d = "\n${'{\\"a\\":\\"b c\\"},'.repeat(40_000)}\n";\na();\n=======`;
+  code['long.php'] = `<?php\n${'$a = "one\n two";\n'.repeat(60_000)}=======`;
+  Object.entries(code).forEach(([path, text]) => write(path, `${text}\n`));
+  git('add', ...Object.keys(code));
+  const start = performance.now();
+  const { output } = solo('pre-commit');
+  assert.ok(performance.now() - start < 5000, 'long files');
+  Object.keys(code).forEach((path) =>
+    assert.match(output, new RegExp(`left in\\s+${path.replaceAll('.', '\\.')}:`), path),
+  );
+  git('rm', '-q', '-f', ...Object.keys(code));
   assert.equal(found('a.cpp', 'int a = 1 << MAX;\nfoo\n=======\nbar\n'), '=', 'a shift opens no text');
   assert.equal(found('a.yml', 'on:\n=======\n'), '=');
   assert.equal(found('Dockerfile', 'RUN a\n=======\nRUN b\n'), '=');
