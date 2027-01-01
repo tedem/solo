@@ -44,6 +44,7 @@ src/
   config.js                Reads `solo.config.js`
   settings.js              What each setting may be, and what is said of one that is wrong
   commitlint.config.js     `commitMessage` in commitlint's own terms, with the styles
+  message.js               The message of a commit being made, as Git will keep it
   message-report.js        What commitlint found, in Solo's words, and how to solve it
   checks.js                The quick checks before a commit
   diff.js                  What commits and the index bring: their paths and added lines

@@ -1,8 +1,10 @@
 // Commit messages: the check, and `solo commit`.
 import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { messageFrom } from '../src/commit.js';
-import { BIN, begin, config, env, git, run, solo, write } from './repository.js';
+import { BIN, begin, config, dir, env, git, run, solo, write } from './repository.js';
 
 test('a commit goes through the message check', () => {
   solo('init');
@@ -123,4 +125,56 @@ test('a footer for a breaking change that nobody would read as one is refused', 
   assert.equal(skipped.status, 0, skipped.output);
   config("{ commitMessage: { rules: { 'breaking-change-form': [0] } } }");
   assert.equal(check('BREAKING CHANGE all keys have new names.').status, 0);
+});
+
+test('lines with "#" count when Git keeps them', () => {
+  config('{}');
+  solo('init');
+  begin();
+  const long = `# ${'word '.repeat(20)}end`;
+  const refused = git('commit', '--allow-empty', '-m', 'chore: add one', '-m', long);
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.output, /body-max-line-length/);
+
+  env.GIT_EDITOR = 'true';
+  const edited = git('commit', '--allow-empty', '-e', '-m', 'chore: add one', '-m', long);
+  assert.equal(edited.status, 0, edited.output);
+  git('config', 'core.commentChar', ';');
+  const other = git('commit', '--allow-empty', '--verbose', '-e', '-m', 'chore: add one', '-m', long.replace('#', ';'));
+  assert.equal(other.status, 0, other.output);
+  git('config', 'commit.cleanup', 'whitespace');
+  assert.notEqual(git('commit', '--allow-empty', '-e', '-m', 'chore: add one', '-m', long).status, 0);
+  delete env.GIT_EDITOR;
+});
+
+test('what Git and GitHub add to a message is no mistake of the person', () => {
+  config('{}');
+  solo('init');
+  begin();
+  mkdirSync(join(dir, 'src'));
+  write('src/foo.js', 'one\n');
+  git('add', '-f', 'src/foo.js');
+  git('commit', '-q', '--no-verify', '-m', 'chore: add foo');
+  git('switch', '-q', '-c', 'feat/two');
+  write('src/foo.js', 'two\n');
+  git('commit', '-q', '--no-verify', '-a', '-m', 'chore: change foo');
+  git('switch', '-q', 'main');
+  write('src/foo.js', 'three\n');
+  git('commit', '-q', '--no-verify', '-a', '-m', 'chore: change foo again');
+  assert.notEqual(git('merge', 'feat/two', '-m', 'chore: join two').status, 0);
+  write('src/foo.js', 'four\n');
+  git('add', '-f', 'src/foo.js');
+  const joined = git('commit', '--no-edit');
+  assert.equal(joined.status, 0, joined.output);
+  assert.equal(solo('commit-msg', '--last').status, 0, 'also when it is made');
+
+  config('{}');
+  git('config', 'core.commentString', 'REM ');
+  git('config', 'commit.verbose', 'true');
+  write('src/foo.js', 'five\n');
+  git('add', '-f', 'src/foo.js');
+  env.GIT_EDITOR = 'true';
+  const verbose = git('commit', '-e', '-m', 'chore: change foo');
+  delete env.GIT_EDITOR;
+  assert.equal(verbose.status, 0, verbose.output);
 });

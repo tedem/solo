@@ -11,6 +11,7 @@ import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
 import { sourcesOf } from './diff.js';
 import { askGit, envOfCommands, git, parentsOf } from './git.js';
+import { withoutConflicts, writtenMessage } from './message.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
 import { removeLeftovers } from './leftovers.js';
@@ -139,12 +140,21 @@ export async function commitMsg(args) {
 
   const made = args.includes('--last') || args.includes('-l') || (file !== '' && amendsMessageOnly());
 
-  return runCommitlint(file ? ['--edit', file] : args, {
+  const more = {
     // Its own files are judged, not those staged or changed since.
     ...(made ? { COMMIT_REF: 'HEAD' } : {}),
     [MESSAGE_FILE]: file,
     [HEADED]: basename(file) === 'COMMIT_EDITMSG' && takeHeaded() ? '1' : '',
-  });
+  };
+  const message =
+    file && existsSync(file)
+      ? writtenMessage(file)
+      : made && args.length === 1
+        ? withoutConflicts(askGit('show', '-s', '--format=%B', 'HEAD'))
+        : '';
+
+  // Git makes no commit without a message, and says so itself.
+  return message.trim() === '' ? runCommitlint(file ? ['--edit', file] : args, more) : runCommitlint([], more, message);
 }
 
 /**
@@ -654,7 +664,7 @@ async function checkMessages(commits, options = [], passed = false) {
           .slice(index, index + atOnce)
           .map((commit) =>
             checkMessage(
-              git(['show', '-s', '--format=%B', commit]),
+              withoutConflicts(git(['show', '-s', '--format=%B', commit])),
               { COMMIT_REF: commit, [COMMIT]: commit.slice(0, 7), [REFUSED_ONLY]: passed ? '' : '1' },
               options,
             ),
