@@ -162,15 +162,34 @@ export const SECRETS = {
     /dW50cnVzdGVkIGNvbW1lbnQ6IHJzaWdu[I]GVuY3J5cHRlZCBzZWNyZXQga2V5|untrusted[ ]comment: (?:minisign|rsign) encrypted secret key/,
   // Not the one in the documentation of AWS.
   'AWS key': /\b(?:AKIA|ASIA)(?![0-9A-Z]{9}EXAMPLE\b)[0-9A-Z]{16}\b/,
-  'GitHub token': /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{60,})/,
-  'GitLab token': /\bglpat-[\w-]{20,}/,
+  'GitHub token': /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|ghs_\d+_[\w-]+\.[\w-]+\.[\w-]{20,}|github_pat_[A-Za-z0-9_]{60,})/,
+  'GitLab token':
+    /\bglpat-[\w-]{20,}|\bgl(?:dt|rt|rtr|cbt|jsrt|ptt|ft|imt|agent|wt|soat|oas)-(?=[\w.-]*[A-Z\d])[\w.-]{20,}/,
   'npm token': /\bnpm_[A-Za-z0-9]{36}\b/,
+  'PyPI token': /\bpypi-AgE[\w-]{80,}/,
+  'RubyGems key': /\brubygems_[0-9a-f]{48}\b/,
   'Anthropic key': /\bsk-ant-[\w-]{20,}/,
   'OpenAI key': /\bsk-(?:proj|svcacct|admin)-[\w-]{20,}|\bsk-[A-Za-z0-9]{48}\b/,
+  'OpenRouter key': /\bsk-or-v1-[0-9a-f]{64}\b/,
+  'Hugging Face token': /\bhf_(?=[a-z]*[A-Z\d])[A-Za-z0-9]{34}\b/,
   'Google key': /\bAIza[\w-]{35}/,
-  'Slack token': /\bxox[abprs]-[\w-]{10,}/,
-  'Stripe key': /\b[rs]k_live_[A-Za-z0-9]{20,}/,
+  // The address of a webhook is all it takes to write to a channel.
+  'Slack token': /\bxox[abeprs]-[\w-]{10,}|\bxapp-\d-[\w-]{10,}|\bhooks\.slack\.com\/services\/T\w+\/B\w+\/\w{20,}/,
+  'Stripe key': /\b(?:[rs]k|sk_org)_live_[A-Za-z0-9]{20,}|\bwhsec_[A-Za-z0-9+/]{24,}/,
   'SendGrid key': /\bSG\.[\w-]{22}\.[\w-]{43}/,
+  'Cloudflare token': /\bcf(?:ut|at|k|ast)_[A-Za-z0-9]{40,}/,
+  'Azure DevOps token': /\b[A-Za-z0-9]{76}AZDO[A-Za-z0-9]{4}\b/,
+  'DigitalOcean token': /\bdo[opr]_v1_[0-9a-f]{40,}/,
+  'Heroku key': /\bHRKU-[\w-]{36,}/,
+  'Vercel token': /\bvc[piark]_(?=[A-Za-z]*\d)[A-Za-z0-9]{24,}/,
+  'Supabase key': /\bsb_secret_[\w-]{20,}/,
+  'Shopify token': /\bshp(?:at|pa)_[0-9a-fA-F]{32}/,
+  'Notion token': /\bntn_[A-Za-z0-9]{40,}/,
+  'Grafana token': /\bglsa_[A-Za-z0-9]{32}_[0-9a-f]{8}\b/,
+  'Doppler token': /\bdp\.st\.(?:[\w-]+\.)?[A-Za-z0-9]{40,}/,
+  'Vault token': /\bhv[sbr]\.(?=[\w-]*\d)[\w-]{24,}/,
+  'Terraform token': /\b[A-Za-z0-9]{14}\.atlasv1\.[\w-]{60,}/,
+  'age key': /\bAGE-SECRET-KEY-(?:PQ-)?1[02-9AC-HJ-NP-Z]{58,}/,
   'Laravel app key': /\bAPP_KEY\s*=\s*["']?base64:[A-Za-z0-9+/]{43}=/,
   // Those above say more, so they come first.
   'address with password': hasAddress,
@@ -193,7 +212,10 @@ function holds(kind, text) {
 
   const every = EVERY.get(kind);
 
-  return every ? [...text.matchAll(every)].some(([token]) => !NO_TOKEN.test(token)) : text.search(kind) !== -1;
+  // In those of Azure, only the signs at the start are made by chance: It keeps room with "A" behind them.
+  return every
+    ? [...text.matchAll(every)].some(([token]) => !NO_TOKEN.test(token.replace(/^(\w{52})\w{24}AZDO\w{4}$/, '$1')))
+    : text.search(kind) !== -1;
 }
 
 /** What follows the head of a real key. A program that reads keys has the head alone in it. */

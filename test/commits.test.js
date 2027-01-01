@@ -587,11 +587,60 @@ test('a file shown as binary is read whatever its name and the folder of Solo', 
   assert.match(solo('pre-commit').output, /GitHub token in na.+ve\.bin:2/);
 });
 
-test('a token that stands for one in an example passes', () => {
+test('tokens of more services are found by their form', () => {
   config('{ secrets: true }');
-  write('b.js', `${[`AKIA${'A'.repeat(16)}`, `ghp_${'x'.repeat(36)}`].join('\n')}\n`);
-  git('add', 'b.js');
-  assert.match(solo('pre-commit').output, /1 passed/);
+  // Put together here, so that this file holds none itself.
+  const some = (/** @type {number} */ length) => 'a1B2c3D4'.repeat(20).slice(0, length);
+  const hex = (/** @type {number} */ length) => '0a1b2c3d'.repeat(20).slice(0, length);
+  const tokens = {
+    'GitHub token': `ghs_1234567_${some(30)}.${some(40)}.${some(40)}`,
+    'GitLab token': `glrt-${'aBcDeFgH'.repeat(3).slice(0, 20)}`,
+    'PyPI token': `pypi-AgE${some(90)}`,
+    'RubyGems key': `rubygems_${hex(48)}`,
+    'OpenRouter key': `sk-or-v1-${hex(64)}`,
+    'Hugging Face token': `hf_${'aBcDeFgH'.repeat(5).slice(0, 34)}`,
+    'Slack token': `https://hooks.slack.com/services/T0A1B2C3/B0A1B2C3/${some(24)}`,
+    'Stripe key': `whsec_${some(32)}`,
+    'Cloudflare token': `cfut_${some(48)}`,
+    'Azure DevOps token': `${some(52)}JQQJ99BAAC${'A'.repeat(13)}SAZDO${some(4)}`,
+    'DigitalOcean token': `dop_v1_${hex(64)}`,
+    'Heroku key': `HRKU-${some(36)}`,
+    'Vercel token': `vcp_${some(24)}`,
+    'Supabase key': `sb_secret_${some(30)}`,
+    'Shopify token': `shpat_${hex(32)}`,
+    'Notion token': `ntn_${some(43)}`,
+    'Grafana token': `glsa_${some(32)}_${hex(8)}`,
+    'Doppler token': `dp.st.dev.${some(43)}`,
+    'Vault token': `hvs.${some(90)}`,
+    'Terraform token': `${some(14)}.atlasv1.${some(67)}`,
+    'age key': `AGE-SECRET-KEY-1${'QPZRY9X8'.repeat(8).slice(0, 58)}`,
+  };
+  write(
+    'a.js',
+    `${Object.values(tokens)
+      .map((token) => `connect('${token}');`)
+      .join('\n')}\n`,
+  );
+  const examples = [
+    `https://hooks.slack.com/services/T00000000/B00000000/${'X'.repeat(24)}`,
+    `ntn_${'x'.repeat(46)}`,
+    `dop_v1_${'0'.repeat(64)}`,
+    'sb_secret_your-secret-key-goes-here',
+    'ghs_vulnerability_alerts_enabled_for_repository',
+    'glrt-render-target-texture-view',
+    'vci_createVercelClientInstanceFromConfig',
+    'hf_HubDownloadProgressCallbackHandlerV2',
+    `pypi-${'publishing-a-package-'.repeat(5)}`,
+    'whsec_yourSigningSecretGoesHere12',
+    `AKIA${'A'.repeat(16)}`,
+    `${'A'.repeat(76)}AZDO${'A'.repeat(4)}`,
+  ];
+  write('b.js', `${examples.join('\n')}\n`);
+  git('add', '-A');
+  const { output } = solo('pre-commit');
+  const found = [...output.matchAll(/✕ (.+?) in\s+a\.js:\d+/g)].map(([, name]) => name);
+  assert.deepEqual(found, Object.keys(tokens));
+  assert.doesNotMatch(output, /b\.js/, 'examples and names');
 });
 
 test('a password is found in more places, and what is public is none', () => {
