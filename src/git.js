@@ -103,3 +103,13 @@ export function askGit(...args) {
 
 /** The commits before one: more than one for a merge. @param {string} commit */
 export const parentsOf = (commit) => askGit('rev-list', '--parents', '--max-count=1', commit).split(' ').slice(1);
+
+/**
+ * Whether the commit being made takes the place of the last one. Git doesn't tell a hook about `--amend`, but it passes
+ * on the date of the commit it amends.
+ */
+export function amendsLast() {
+  const date = process.env.GIT_AUTHOR_DATE;
+
+  return Boolean(date) && date === askGit('show', '-s', '--date=raw', '--format=@%ad', 'HEAD');
+}

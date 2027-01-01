@@ -127,6 +127,66 @@ test('a footer for a breaking change that nobody would read as one is refused', 
   assert.equal(check('BREAKING CHANGE all keys have new names.').status, 0);
 });
 
+test('a message passes unread only when Git or a tool wrote it', () => {
+  const check = (/** @type {string} */ message) => run(process.execPath, [BIN, 'commit-msg'], message);
+  config('{}');
+  begin();
+
+  for (const message of [
+    'Revert the stuff',
+    'revert anything',
+    'Merge the two pages',
+    "Merge branch 'x'",
+    'Merged PR 12: Add page',
+    '1.4.0',
+    'Revert "feat: add page"',
+    'Reapply "feat: add page"',
+  ]) {
+    assert.notEqual(check(message).status, 0, message);
+  }
+
+  assert.equal(check('fixup! feat: add page').status, 0);
+  config(`{ commitMessage: { style: 'conventional' } }`);
+  assert.equal(check('1.4.0').status, 0, 'npm version');
+  assert.equal(check('Revert "feat: add page"\n\nThis reverts commit 1234567.').status, 0, 'git revert');
+  assert.notEqual(check('Revert the stuff').status, 0);
+  config(`{ commitMessage: { defaultIgnores: true } }`);
+  assert.equal(check('Revert the stuff').status, 0, 'the list of commitlint, when it is asked for');
+});
+
+test('a merge keeps its message, and a revert is told its form', () => {
+  config('{ history: { merges: false, unsigned: false } }');
+  solo('init');
+  begin();
+  git('switch', '-q', '-c', 'feat/two');
+  git('commit', '-q', '--allow-empty', '-m', 'chore: add two');
+  git('switch', '-q', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'chore: add one');
+  const merged = git('merge', '--no-ff', '--no-edit', 'feat/two');
+  assert.equal(merged.status, 0, merged.output);
+  assert.equal(git('commit', '--amend', '--no-edit').status, 0);
+
+  const id = git('rev-parse', 'HEAD^1').output.trim();
+  git(
+    'commit',
+    '-q',
+    '--no-verify',
+    '--allow-empty',
+    '-m',
+    'Revert "chore: it\'s one"',
+    '-m',
+    `This reverts commit ${id}.`,
+  );
+  const { output } = solo('commit-msg', '--last');
+  assert.match(output, /write a revert as "revert: subject"/);
+  assert.match(git('commit', '--amend', '--no-verify', '--allow-empty', '--no-edit').output, /Revert/);
+  // On one line, to be copied.
+  const command = `git commit --amend -m 'revert: it'\\''s one' -m "Refs: ${id.slice(0, 7)}"`;
+  assert.ok(output.includes(command), output);
+  git('commit', '-q', '--no-verify', '--allow-empty', '-m', 'chore: add three');
+  assert.doesNotMatch(solo('commit-msg', '--from', 'HEAD~2').output, /--amend/, 'it would change another commit');
+});
+
 test('lines with "#" count when Git keeps them', () => {
   config('{}');
   solo('init');
@@ -168,6 +228,14 @@ test('what Git and GitHub add to a message is no mistake of the person', () => {
   assert.equal(joined.status, 0, joined.output);
   assert.equal(solo('commit-msg', '--last').status, 0, 'also when it is made');
 
+  git('commit', '-q', '--amend', '--no-verify', '-m', "Merge branch 'feat/two'");
+  const amended = git('commit', '--amend', '--no-edit', '--date=2020-01-01T00:00:00');
+  assert.equal(amended.status, 0, amended.output);
+
+  config("{ commitMessage: { style: 'conventional' } }");
+  const message = 'Revert "feat: add page" (#12)';
+  assert.equal(run(process.execPath, [BIN, 'commit-msg'], message).status, 0);
+
   config('{}');
   git('config', 'core.commentString', 'REM ');
   git('config', 'commit.verbose', 'true');
@@ -177,4 +245,16 @@ test('what Git and GitHub add to a message is no mistake of the person', () => {
   const verbose = git('commit', '-e', '-m', 'chore: change foo');
   delete env.GIT_EDITOR;
   assert.equal(verbose.status, 0, verbose.output);
+});
+
+test('what a set of rules leaves out stays left out', () => {
+  const check = (/** @type {string} */ message) => run(process.execPath, [BIN, 'commit-msg'], message).status;
+  config("{ commitMessage: { extends: ['./rules.js'] } }");
+  write('rules.js', "export default { extends: ['./base.cjs'], rules: { 'type-empty': [2, 'never'] } };\n");
+  write('base.cjs', "module.exports = { ignores: [(message) => message.startsWith('WIP')] };\n");
+  assert.equal(check('WIP stuff'), 0);
+  assert.equal(check('fixup! feat: add page'), 0);
+  assert.notEqual(check('stuff'), 0);
+  write('base.cjs', 'module.exports = { defaultIgnores: false };\n');
+  assert.notEqual(check('fixup! feat: add page'), 0);
 });

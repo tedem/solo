@@ -10,7 +10,7 @@ import { branchName, checksOfCommits, OF_PUSH, quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
 import { sourcesOf } from './diff.js';
-import { askGit, envOfCommands, git, parentsOf } from './git.js';
+import { amendsLast, askGit, envOfCommands, git, parentsOf } from './git.js';
 import { withoutConflicts, writtenMessage } from './message.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
@@ -175,20 +175,9 @@ function showMessages(reports) {
   return code;
 }
 
-/**
- * Whether the commit being made is the last one with another message. Git doesn't tell a hook about `--amend`,
- * but it passes on the date of the commit it amends; an empty commit has one of its own.
- */
-function amendsMessageOnly() {
-  const date = process.env.GIT_AUTHOR_DATE;
-
-  return (
-    !process.env.COMMIT_REF &&
-    Boolean(date) &&
-    date === askGit('show', '-s', '--date=raw', '--format=@%ad', 'HEAD') &&
-    askGit('diff', '--cached', '--name-only') === ''
-  );
-}
+/** Whether the commit being made is the last one with another message. An empty commit has a date of its own. */
+const amendsMessageOnly = () =>
+  !process.env.COMMIT_REF && amendsLast() && askGit('diff', '--cached', '--name-only') === '';
 
 /** The arguments that run commitlint with Solo's config. */
 function commitlint() {

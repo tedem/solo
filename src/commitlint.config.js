@@ -1,9 +1,10 @@
 // The config commitlint is run with: `solo.config.js` in commitlint's own terms. It lives in
 // this package so that what it extends is found here, not in the project.
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readConfig } from './config.js';
+import { amendsLast, askGit, parentsOf } from './git.js';
 
 /** @type {Record<import('../types/index.js').Style, string>} */
 const STYLES = {
@@ -55,14 +56,50 @@ function skipsBreaking() {
   return names.includes('all') || names.includes(BREAKING);
 }
 
+/** Whether the message is that of a merge: one that is made, being made, or amended. @param {string} first Its first line. */
+function isMerge(first) {
+  const { COMMIT_REF: made } = process.env;
+
+  if (made) {
+    return parentsOf(made).length > 1;
+  }
+
+  return (
+    askGit('rev-parse', '--verify', '--quiet', 'MERGE_HEAD') !== '' ||
+    // With another date, an amended merge is known by its message.
+    (parentsOf('HEAD').length > 1 && (amendsLast() || first === askGit('show', '-s', '--format=%s', 'HEAD')))
+  );
+}
+
+/**
+ * The messages that nobody writes, which pass as they are. commitlint has a list of its own, but it goes by how a
+ * message starts: "Revert the stuff" would pass every rule.
+ *
+ * @param {boolean} strict @returns {(message: string) => boolean}
+ */
+const leaves = (strict) => (message) => {
+  const [first] = message.split('\n', 1);
+
+  return (
+    // Joined with another commit later, or stopped at the push.
+    /^(?:amend|fixup|squash)! /.test(first) ||
+    (/^(?:Merge|Merged|Auto-merged|Automatic merge)\b/.test(first) && isMerge(first)) ||
+    // What Azure DevOps and Bitbucket write for a squash merge.
+    (Boolean(process.env.COMMIT_REF) && /^Merged (?:PR \d+: |in .+ \(pull request #\d+\)$)/.test(first)) ||
+    // What `git revert` and `npm version` write; the strict style has a form of its own for both.
+    (!strict && /^(?:(?:Revert|Reapply) ".+"(?: \(#\d+\))?|v?\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.test(first))
+  );
+};
+
 /**
  * Where a package or a file named in the config is, for the project that installed it:
  * commitlint would look beside itself.
  *
  * @param {string} name @param {'config' | 'plugin'} kind For the short names commitlint takes: "x" and "@me/x".
+ * @param {string} [from] The file that names it.
  */
-function inProject(name, kind) {
-  const { resolve } = createRequire(join(process.cwd(), 'package.json'));
+function inProject(name, kind, from = join(process.cwd(), 'package.json')) {
+  const { resolve } = createRequire(from);
   const [, scope = '', rest] = /^(@[^/]+(?:\/|$))?(.*)$/.exec(name) ?? [];
   const full = `${scope}${scope && !scope.endsWith('/') ? '/' : ''}commitlint-${kind}${rest && `-${rest}`}`;
 
@@ -91,6 +128,31 @@ async function load(plugin) {
 }
 
 /**
+ * The sets of rules a project names, and those they build on, which come before them.
+ *
+ * @param {string[]} paths @returns {Promise<Record<string, any>[]>}
+ */
+async function loadSets(paths) {
+  const all = await Promise.all(
+    paths.filter(isAbsolute).map(async (path) => {
+      try {
+        const found = await import(pathToFileURL(path).href);
+        const named = found.default ?? found;
+        const set = typeof named === 'function' ? await named() : named;
+        const under = [set.extends ?? []].flat().map((name) => inProject(name, 'config', path) ?? '');
+
+        return [...(await loadSets(under)), set];
+      } catch {
+        // commitlint says so.
+        return [];
+      }
+    }),
+  );
+
+  return all.flat();
+}
+
+/**
  * A length set for `header-max-length` is the one that counts: The strict style has a rule of its own for it, which
  * would hold the message to another.
  *
@@ -108,6 +170,9 @@ export default async () => {
     own === undefined ? [] : /** @type {string[]} */ ([own].flat()).map((name) => inProject(name, 'config') ?? name);
   const base = style ?? (own === undefined ? 'strict' : undefined);
 
+  // What is given here goes over what a set says, so that has to come along.
+  const { ignores, defaultIgnores } = { ...Object.assign({}, ...(await loadSets(sets))), ...settings };
+
   const rules = {
     ...(base ? { [BREAKING]: [2, 'always'] } : {}),
     ...(base === 'strict' ? withOneLength(settings.rules) : settings.rules),
@@ -119,6 +184,9 @@ export default async () => {
   return {
     formatter: fileURLToPath(new URL('message-report.js', import.meta.url)),
     ...settings,
+    // A project that sets this chooses the list of commitlint, or none.
+    defaultIgnores: defaultIgnores ?? false,
+    ignores: [...(ignores ?? []), ...(defaultIgnores === undefined ? [leaves(base === 'strict')] : [])],
     rules,
     plugins: [
       ...plugins,

@@ -137,6 +137,15 @@ A length you set for `header-max-length`, commitlint's own rule, still counts: `
 
 Beside `style`, it takes commitlint's own settings: `rules`, `plugins`, `extends`, `ignores`, and the rest.
 
+These messages pass as they are, since nobody writes them:
+
+- `fixup!`, `squash!`, and `amend!`, which are joined later
+- that of a merge, as Git, GitHub, and others write it, when the commit is one
+- "Merged PR 12: ..." of Azure DevOps and "Merged in ..." of Bitbucket, on a commit that is made already
+- `Revert "..."` of `git revert` and the version alone of `npm version`, except in `strict`, where they are `revert: ...` and `chore: release ...`
+
+`git revert` runs the hook for the message only after a conflict. Otherwise `strict` refuses its commit later: with `history` at the push, or in `solo check`. `defaultIgnores: true` brings back the longer list of commitlint, which goes by the first words alone, and `false` leaves no message out.
+
 ### Skip a rule once
 
 A rule can be wrong about one message. Name it in `COMMIT_SKIP`, and the other rules still hold; the name is at the end of each problem. Several are separated by commas, and `all` skips every rule of radar and of Solo:

@@ -1,6 +1,7 @@
 // What commitlint found, in Solo's words: commitlint calls this as its formatter.
 import { basename, relative } from 'node:path';
 import { foundConfig } from './config.js';
+import { askGit } from './git.js';
 import { alreadyHeaded, count, heading, problem, row, suggest } from './output.js';
 
 /** Where the message of a refused commit is kept; set by `solo commit-msg` in a hook. */
@@ -75,17 +76,47 @@ function explain({ name: rule, message }, tone) {
   return problem(text, HINTS[name] ?? (more && `${more[0].toUpperCase()}${more.slice(1)}.`), name, tone);
 }
 
-/** @param {import('@commitlint/types').FormattableProblem[]} errors */
-function explained(errors) {
+/**
+ * How to write what `git revert` did as the strict style has it, or nothing when the message is another. `command` puts
+ * it right, and is there only for the last commit: For another it would change the wrong one.
+ *
+ * @param {string} message
+ */
+function asRevert(message) {
+  const [, first] = /^Revert "(.+)"(?: \(#\d+\))?(?:\n|$)/.exec(message) ?? [];
+
+  if (!first) {
+    return undefined;
+  }
+
+  const [, id = '<hash>'] = /^This reverts commit ([0-9a-f]{7})/m.exec(message) ?? [];
+  // That of a merge has no subject to take over.
+  const [, subject] = /^\w+(?:\([^)]*\))?!?: (.+)$/.exec(first) ?? [];
+  const { COMMIT_REF: made } = process.env;
+  const isLast = Boolean(made) && askGit('rev-parse', `${made}`) === askGit('rev-parse', 'HEAD');
+  const quoted = `revert: ${subject}`.replaceAll("'", String.raw`'\''`);
+
+  return {
+    hint: `Such as "revert: ${subject ?? 'take back new menu'}", with "Refs: ${id}" as the last line, after an empty one.`,
+    command: subject && isLast ? `git commit --amend -m '${quoted}' -m "Refs: ${id}"` : '',
+  };
+}
+
+/** @param {import('@commitlint/types').FormattableProblem[]} errors @param {string} message */
+function explained(errors, message) {
   const names = errors.map(({ name }) => `${name}`);
+  const revert = asRevert(message);
 
   // Without "type: subject" commitlint finds both missing; it is one mistake.
   if (names.includes('type-empty') && names.includes('subject-empty')) {
     return [
-      problem('write it as "type: subject", such as "fix: keep theme on reload"', '', 'type-empty, subject-empty'),
+      revert
+        ? problem('write a revert as "revert: subject"', revert.hint, 'type-empty, subject-empty')
+        : problem('write it as "type: subject", such as "fix: keep theme on reload"', '', 'type-empty, subject-empty'),
       ...errors
         .filter(({ name }) => !['type-empty', 'subject-empty'].includes(`${name}`))
         .map((error) => explain(error, 'bad')),
+      ...(revert?.command ? ['', suggest('Correct the last commit:', revert.command)] : []),
     ];
   }
 
@@ -102,7 +133,7 @@ export default function report({ results = [] }) {
   let refused = false;
 
   for (const { input = '', errors = [], warnings = [] } of results) {
-    const found = explained(errors);
+    const found = explained(errors, input);
     const all = [...found, ...warnings.map((warning) => explain(warning, 'warn'))];
     const first = input.split('\n', 1)[0] || '(empty)';
     const commit = process.env[COMMIT];
