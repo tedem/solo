@@ -300,3 +300,96 @@ test('a merge that leaves a file empty hides no commit after it', () => {
   assert.equal(status, 1);
   assert.match(output, /Quick checks +1 problem\n\n    ✕ GitHub token in c\.txt:2/);
 });
+
+/** Runs `solo check` with what a CI sets, and with its event when GitHub has one. @param {Record<string, string>} more @param {object} [event] */
+function checkInCI(more, event) {
+  const set = { ...more, ...(event ? { GITHUB_EVENT_PATH: join(dir, 'node_modules/event.json') } : {}) };
+  write('node_modules/event.json', JSON.stringify(event ?? {}));
+  Object.assign(env, set);
+
+  try {
+    return solo('check');
+  } finally {
+    Object.keys(set).forEach((name) => delete env[name]);
+  }
+}
+
+/** Pushes `trunk` with a message that is refused, and makes a branch with one commit on it. Returns what `trunk` is at. */
+function branchOffMain() {
+  config(`{ prePush: { run: 'node say.js', files: 'say.js' } }`);
+  write('say.js', '\n');
+  git('branch', '-m', 'trunk');
+  withRemote();
+  git('commit', '-q', '--allow-empty', '-m', 'an old one');
+  git('push', 'origin', 'trunk');
+  git('switch', '-q', '-c', 'feat/two');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add two');
+
+  return git('rev-parse', 'trunk').output.trim();
+}
+
+const NONE = '0'.repeat(40);
+const GONE = '1'.repeat(40);
+const repository = { default_branch: 'trunk' };
+const ONE = /All passed\. 1 commit checked/;
+
+/** @param {string} ref @param {string} [before] */
+const onGitHub = (ref, before) => checkInCI({ GITHUB_REF: ref }, { before, ref, repository }).output;
+/** @param {string} name @param {string} before @param {Record<string, string>} [more] */
+const onGitLab = (name, before, more) =>
+  checkInCI({ CI_COMMIT_BEFORE_SHA: before, CI_DEFAULT_BRANCH: 'trunk', CI_COMMIT_BRANCH: name, ...more }).output;
+
+test('a new branch is checked from where it left the main one', () => {
+  branchOffMain();
+  assert.match(solo('check').output, ONE, 'one that was never pushed');
+  git('push', 'origin', 'HEAD:feat/two');
+  assert.match(solo('check').output, /0 commits checked/, 'one that was pushed without an upstream');
+  git('update-ref', '-d', 'refs/remotes/origin/feat/two');
+  assert.match(onGitHub('refs/heads/feat/two', NONE), ONE);
+  assert.match(onGitLab('feat/two', NONE), ONE);
+
+  // The first push of the main one has nothing before it, though the remote has it by now.
+  git('push', 'origin', 'HEAD:trunk');
+  git('remote', 'set-head', 'origin', 'trunk');
+  assert.match(onGitHub('refs/heads/trunk', NONE), /1 of 3 refused/);
+  assert.match(onGitLab('trunk', NONE), /1 of 3 refused/);
+
+  git('remote', 'set-head', 'origin', '--delete');
+  git('update-ref', '-d', 'refs/remotes/origin/trunk');
+  assert.match(onGitHub('refs/heads/feat/two', NONE), /the branch trunk isn't here\. In a CI,\s+fetch the whole/);
+});
+
+test('a branch with a history of its own counts as a whole', () => {
+  branchOffMain();
+  git('switch', '-q', '--orphan', 'site');
+  git('commit', '-q', '--allow-empty', '-m', 'chore: init');
+  assert.match(onGitHub('refs/heads/site', NONE), ONE);
+  assert.match(onGitLab('site', NONE), ONE);
+});
+
+test('a merge queue is checked from the commit it is put on', () => {
+  branchOffMain();
+  // Another one waits before it.
+  const base_sha = git('rev-parse', 'HEAD').output.trim();
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add three');
+  const queued = (/** @type {object} */ merge_group) =>
+    checkInCI({ GITHUB_REF: 'refs/heads/gh-readonly-queue/trunk/pr-1' }, { merge_group, repository }).output;
+  assert.match(queued({ base_sha }), ONE);
+  assert.match(queued({}), /All passed\. 2 commits checked/);
+});
+
+test('a push that replaced commits is checked, though the old ones are gone', () => {
+  const main = branchOffMain();
+  const ref = 'refs/heads/feat/two';
+  assert.match(onGitHub(ref, GONE), ONE);
+  assert.match(onGitLab('feat/two', GONE), ONE);
+  assert.match(onGitLab('trunk', GONE), /1 of 3 refused/, 'all of the main one');
+
+  // The old one may still be there, such as in a folder that GitLab uses again.
+  const old = git('commit-tree', 'HEAD^{tree}', '-p', `${main}~1`, '-m', 'feat: add one').output.trim();
+  assert.match(onGitHub(ref, old), ONE);
+
+  // In a clone that is cut off, it may only be missing.
+  write('.git/shallow', `${main}\n`);
+  assert.match(onGitHub(ref, GONE), /isn't here\. In a CI,\s+fetch the whole\s+history/);
+});

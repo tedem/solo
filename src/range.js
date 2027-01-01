@@ -12,9 +12,8 @@ const isMergedByGitLab = () =>
  * branch itself, the merge on top is one that a person made.
  */
 function isMergedByGitHub() {
-  const { GITHUB_BASE_REF: target, GITHUB_EVENT_PATH: path } = process.env;
-  const [, merged] = target ? parentsOf('HEAD') : [];
-  const { pull_request: found } = merged && path ? JSON.parse(readFileSync(path, 'utf8')) : {};
+  const [, merged] = process.env.GITHUB_BASE_REF ? parentsOf('HEAD') : [];
+  const { pull_request: found } = merged ? readEvent() : {};
 
   return (
     Boolean(merged) &&
@@ -37,7 +36,75 @@ function cutOff() {
 const FETCH_ALL =
   'In a CI, fetch the whole history, such as with "fetch-depth: 0" in actions/checkout, or "GIT_DEPTH: 0" in GitLab';
 
-/** The commit before the first to check, as the CI names it, or as this branch left its remote. */
+/** Whether a commit is in this clone. @param {string} id */
+const isHere = (id) => askGit('rev-parse', '--verify', '--quiet', `${id}^{commit}`) !== '';
+
+/** What GitHub tells of the event it runs for, or nothing elsewhere. */
+function readEvent() {
+  const { GITHUB_EVENT_PATH: path } = process.env;
+  return path ? JSON.parse(readFileSync(path, 'utf8')) : {};
+}
+
+/** The name of the main branch, as the CI tells it: Its clone doesn't know. */
+const nameOfMain = () => process.env.CI_DEFAULT_BRANCH ?? readEvent().repository?.default_branch;
+
+/** Whether the CI runs for the main branch itself. */
+function isOnMain() {
+  const { CI_COMMIT_BRANCH: branch, GITHUB_REF: ref } = process.env;
+  const name = nameOfMain();
+
+  return Boolean(name) && (branch === name || ref === `refs/heads/${name}`);
+}
+
+/** Where this branch left the main one: for one that has nothing before it. */
+function mainBranch() {
+  const name = nameOfMain();
+  const found =
+    (name && askGit('rev-parse', '--verify', '--quiet', `refs/remotes/origin/${name}`)) ||
+    askGit('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD');
+
+  // All commits would count otherwise, those of the main one too.
+  if (name && !found) {
+    throw new Error(`the branch ${name} isn't here. ${FETCH_ALL}`);
+  }
+
+  return found;
+}
+
+/**
+ * The commit a push came after. A new branch has none. A push that replaced commits left the old one on no branch, so
+ * that not even a whole clone has it.
+ *
+ * @param {string | undefined} id As the CI names it, or nothing when no push started it. @param {boolean} [pushed]
+ */
+function pushedAfter(id, pushed = id !== undefined) {
+  const first = /^0*$/.test(id ?? '');
+
+  if (isOnMain()) {
+    // Without a push, nothing is new on it, unless another branch is checked out. After its first one, or when what was before is gone, all is.
+    return pushed ? (first || (isGone(`${id}`) && !isHere(`${id}`)) ? '' : `${id}`) : mainBranch();
+  }
+
+  return first || isGone(`${id}`) ? mainBranch() : `${id}`;
+}
+
+/** Whether a commit isn't before this one any more. In a clone that is cut off, it can't be told. @param {string} id */
+const isGone = (id) =>
+  askGit('rev-parse', '--is-shallow-repository') === 'false' && askGit('merge-base', id, 'HEAD') !== id;
+
+/** Where the commits begin that no remote has, for a branch without an upstream. Empty when it can't be told. */
+function unpushed() {
+  if (!askGit('symbolic-ref', '--quiet', 'HEAD') || !askGit('for-each-ref', '--count=1', 'refs/remotes')) {
+    return '';
+  }
+
+  const [first] = askGit('rev-list', '--reverse', '--topo-order', 'HEAD', '--not', '--remotes').split('\n');
+
+  // When the remote has them all, none is left to check.
+  return first ? (parentsOf(first)[0] ?? '') : askGit('rev-parse', '--verify', '--quiet', 'HEAD');
+}
+
+/** The commit before the first to check, as the CI names it, or as this branch left its remote. Empty when all count. */
 function before() {
   const { env } = process;
 
@@ -50,8 +117,8 @@ function before() {
   }
 
   if (env.GITHUB_EVENT_PATH) {
-    const id = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')).before;
-    return /^0*$/.test(id ?? '') ? '' : id;
+    const { merge_group: queued, before: id } = readEvent();
+    return pushedAfter(queued?.base_sha ?? id);
   }
 
   if (env.CI_MERGE_REQUEST_DIFF_BASE_SHA) {
@@ -59,10 +126,15 @@ function before() {
   }
 
   if (env.CI_COMMIT_BEFORE_SHA) {
-    return /^0*$/.test(env.CI_COMMIT_BEFORE_SHA) ? '' : env.CI_COMMIT_BEFORE_SHA;
+    // Without a commit before, a schedule or a person may have started it, and no push. In a pipeline that another one
+    // started, the first push of the main branch can't be told from that.
+    return pushedAfter(
+      env.CI_COMMIT_BEFORE_SHA,
+      !/^0*$/.test(env.CI_COMMIT_BEFORE_SHA) || (env.CI_PIPELINE_SOURCE ?? 'push') === 'push',
+    );
   }
 
-  return askGit('rev-parse', '--verify', '--quiet', '@{upstream}');
+  return askGit('rev-parse', '--verify', '--quiet', '@{upstream}') || mainBranch() || unpushed();
 }
 
 /**
@@ -82,13 +154,14 @@ export function readRange(args) {
   }
 
   const to = given.to ?? 'HEAD';
-  // The very first push has nothing before it, nor has a new branch: from where it left the main one.
-  const from = given.from ?? (before() || askGit('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD'));
+  const start = given.from ?? before();
 
-  if (from && askGit('rev-parse', '--verify', '--quiet', `${from}^{commit}`) === '') {
-    throw new Error(`the commit ${from} isn't here. ${FETCH_ALL}`);
+  if (start && !isHere(start)) {
+    throw new Error(`the commit ${start} isn't here. ${FETCH_ALL}`);
   }
 
+  // A branch with a history of its own has nothing in common with it, so that all of its commits count.
+  const from = start && askGit('merge-base', start, to) ? start : '';
   const list = (/** @type {string[]} */ ...more) =>
     git(['rev-list', '--reverse', '--topo-order', ...more, from ? `${from}..${to}` : to])
       .split('\n')
@@ -174,7 +247,7 @@ export function readPullRequest() {
     return { title, merged: title };
   }
 
-  const { pull_request: found } = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {};
+  const { pull_request: found } = readEvent();
 
   return found?.title ? { title: found.title, merged: `${found.title} (#${found.number})` } : undefined;
 }
