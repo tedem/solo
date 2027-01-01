@@ -3,10 +3,24 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { BIN, MAKES_REPOSITORY, TOKEN, begin, config, dir, env, git, read, run, solo, write } from './repository.js';
+import {
+  BIN,
+  MAKES_REPOSITORY,
+  TOKEN,
+  begin,
+  config,
+  dir,
+  env,
+  files,
+  git,
+  read,
+  run,
+  solo,
+  write,
+} from './repository.js';
 
 test('staged files go through their commands, and unstaged work stays', () => {
   write(
@@ -1088,4 +1102,81 @@ test('the lock file of Composer has the hash of its project', () => {
   write('composer.json', '{ "name": "a/b", "extra": { "c": 0.00001 } }\n');
   git('add', '-A');
   assert.equal(solo('pre-commit').status, 0);
+});
+
+test('the lock file of Composer at the top is none of a package below', () => {
+  config('{ lockfile: true }');
+  const lock = (/** @type {string} */ name) =>
+    `{ "content-hash": "${createHash('md5').update(`{"name":"${name}","require":{"c":"1"}}`).digest('hex')}" }\n`;
+  files({
+    'composer.json': '{ "name": "a", "require": { "c": "1" } }\n',
+    'composer.lock': lock('a'),
+    'packages/b/composer.json': '{ "name": "b", "require": { "d": "1" } }\n',
+  });
+  git('add', '-A');
+  const { status, output } = solo('pre-commit');
+  assert.equal(status, 0, output);
+
+  write('composer.lock', lock('x'));
+  git('add', '-A');
+  assert.match(solo('pre-commit').output, /✕ composer\.lock doesn't fit composer\.json/);
+  write('packages/b/composer.lock', lock('x'));
+  write('composer.lock', lock('a'));
+  git('add', '-A');
+  assert.match(solo('pre-commit').output, /✕ packages\/b\/composer\.lock doesn't fit packages\/b\/composer\.json/);
+
+  // Nor does a change only there need the one at the top, unless the project takes the package from its folder.
+  git('rm', '-q', '-f', 'packages/b/composer.lock');
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  const below = (/** @type {string} */ version) => {
+    write('packages/b/composer.json', `{ "name": "b", "require": { "d": "${version}" } }\n`);
+    git('add', '-A');
+    return solo('pre-commit');
+  };
+  assert.equal(below('2').status, 0, below('2').output);
+  write(
+    'composer.json',
+    '{ "name": "a", "repositories": [{ "type": "path", "url": "./packages/*" }], "require": { "c": "1" } }\n',
+  );
+  git('add', '-A');
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  assert.match(below('3').output, /packages\/b\/composer\.json changes dependencies, but composer\.lock/);
+
+  // However the project names the folder, and when it can't be told.
+  const json = (/** @type {object} */ more) => `${JSON.stringify({ name: 'a', ...more, require: { c: '1' } })}\n`;
+  const paths = (/** @type {string[]} */ ...urls) =>
+    json({ repositories: { some: { type: 'path', url: urls[0] }, other: false } });
+  const taken = [
+    paths(join(dir, 'packages/b')),
+    paths(`../${basename(dir)}/packages/b`),
+    paths('packages/../packages/b/'),
+    paths('$HOME/b'),
+    json({ extra: { 'merge-plugin': { include: ['packages/*/composer.json'] } } }),
+    json({ extra: { 'merge-plugin': { require: 'packages/b/composer.json' } } }),
+    json({ repositories: [{ type: 'path', url: { a: 1 } }] }),
+    json({ repositories: [{ type: 'path', url: 'a'.repeat(70_000) }] }),
+    paths('link/*'),
+    paths('links/*'),
+    '{ "name": ',
+  ];
+  symlinkSync('packages', join(dir, 'link'));
+  mkdirSync(join(dir, 'links'));
+  symlinkSync('../packages/b', join(dir, 'links/b'));
+  taken.forEach((text, index) => {
+    write('composer.json', text);
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', 'x');
+    assert.match(below(`4.${index}`).output, /b\/composer\.json changes dependencies, but composer\.lock/, text);
+  });
+  const others = [paths('../b'), paths('.'), paths(''), paths('./'), json({ repositories: [null, 1, 'a'], extra: [] })];
+  others.forEach((text, index) => {
+    write('composer.json', text);
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', 'x');
+    assert.equal(below(`5.${index}`).status, 0, text);
+  });
+
+  write('packages/b/composer.json', '{ "name": ');
+  git('add', '-A');
+  assert.match(solo('pre-commit').output, /packages\/b\/composer\.json is no valid JSON object/);
 });

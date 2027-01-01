@@ -1,7 +1,8 @@
 // Whether the lock file fits the dependencies a project names: by what it holds where Solo can read it, and otherwise by
 // whether both are in the commit.
 import { createHash } from 'node:crypto';
-import { dirname, relative } from 'node:path';
+import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import picomatch from 'picomatch';
 import { askGit } from './git.js';
 
@@ -177,6 +178,11 @@ function fits(manifest, path, lock, from) {
   }
 
   if (lock.endsWith('composer.lock')) {
+    // The hash is that of the project beside it. What a package below asks for isn't told by it.
+    if (dirname(lock) !== dirname(path)) {
+      return undefined;
+    }
+
     // Composer counts `policy` only since a later version.
     const hashes = [['platform'], ['platform', 'policy']].map((settings) => composerHash(manifest, settings));
     return held['content-hash'] && !hashes.includes(undefined) ? hashes.includes(held['content-hash']) : undefined;
@@ -210,14 +216,76 @@ function fits(manifest, path, lock, from) {
 }
 
 /**
+ * Whether the lock file of Composer in a folder may hold what a package below it asks for: when the project there takes
+ * the package from its folder. It counts too where that can't be told, such as when the merge plugin reads other files.
+ *
+ * @param {string} folder @param {string} path The `composer.json` of the package. @param {string} from
+ */
+function mayLock(folder, path, from) {
+  const project =
+    folder === dirname(path) ? undefined : readJson(`${from}${folder === '.' ? '' : `${folder}/`}composer.json`);
+  const merged = project?.extra?.['merge-plugin'];
+
+  if (!project || merged?.include || merged?.require) {
+    return true;
+  }
+
+  const top = resolve(askGit('rev-parse', '--show-toplevel'), folder);
+  const below = relative(folder, dirname(path)).replaceAll('\\', '/');
+
+  return Object.values(project.repositories ?? {}).some((one) => one?.type === 'path' && mayTake(top, below, one.url));
+}
+
+/**
+ * Whether a path repository may take a package from a folder.
+ *
+ * @param {string} top The folder of the project. @param {string} below That of the package, from there.
+ * @param {unknown} url
+ */
+function mayTake(top, below, url) {
+  // A variable of the system.
+  if (typeof url !== 'string' || /^[~%]|\$/.test(url)) {
+    return true;
+  }
+
+  const glob = relative(top, resolve(top, url)).replaceAll('\\', '/');
+
+  // The project itself is no package below it.
+  if (glob === '') {
+    return false;
+  }
+
+  try {
+    const { base } = picomatch.scan(glob);
+    const folder = join(top, base);
+
+    return (
+      picomatch.isMatch(below, glob) ||
+      // An address of its own may be a link to here, and a folder here one to another.
+      (isAbsolute(url) && glob.startsWith('..')) ||
+      (existsSync(folder) &&
+        (relative(realpathSync.native(top), realpathSync.native(folder)) !== join(base) ||
+          (base !== glob && readdirSync(folder, { withFileTypes: true }).some((one) => one.isSymbolicLink()))))
+    );
+  } catch {
+    return true;
+  }
+}
+
+/**
  * The nearest lock files of a project in the repository; in a workspace they are in a folder above.
  *
  * @param {string} path @param {string[]} files @param {string} from
+ * @param {boolean} [any] Whether the lock file of another project above counts too.
  */
-function locksOf(path, files, from) {
+function locksOf(path, files, from, any = false) {
   for (let folder = dirname(path); ; folder = dirname(folder)) {
     const prefix = folder === '.' ? '' : `${folder}/`;
-    const locks = files.map((file) => prefix + file).filter((file) => isThere(from + file));
+    const locks = files
+      .map((file) => prefix + file)
+      .filter(
+        (file) => isThere(from + file) && (any || !file.endsWith('composer.lock') || mayLock(folder, path, from)),
+      );
 
     // Of two, the one of the package manager that the project names.
     if (locks.length > 1) {
@@ -281,7 +349,7 @@ export function checkLocks(source, ignored) {
             ![...locks, ...gone].some((lock) => /bun\.lockb?$/.test(lock)) &&
             (locks.some((lock) => isOf(lock, path, source.after)) ||
               gone.some((lock) => isOf(lock, path, source.before)) ||
-              (locks.length > 0 && Boolean(readJson(source.before + path))));
+              (locksOf(path, files, source.after, true).length > 0 && Boolean(readJson(source.before + path))));
 
           return isWrong
             ? [{ text: `${path} is no valid JSON object`, hint: 'Nothing can be installed from it.' }]
