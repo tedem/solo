@@ -366,3 +366,14 @@ test('texts: A commit may have more files than fit in one command', () => {
   assert.equal(status, 0, output.slice(0, 500));
   assert.match(output, /1250 files/);
 });
+
+test("texts: one that Solo can't read is said", () => {
+  config('{}');
+  const missing = solo('text', 'none.md');
+  assert.equal(missing.status, 1);
+  assert.match(missing.output, /there is no file none\.md/);
+  mkdirSync(join(dir, 'docs'));
+  write('docs/p.md', 'It is the the page.\n');
+  assert.match(solo('text', 'docs').output, /docs\/p\.md:1/);
+  assert.match(solo('text', '.').output, /docs\/p\.md:1/);
+});

@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -337,8 +337,24 @@ export async function text(args) {
     throw new Error(`solo text takes --fix and names of files, not ${unknown}`);
   }
 
-  const named = args.filter((arg) => arg !== '--fix').map((path) => relative(process.cwd(), path).split(sep).join('/'));
-  const paths = named.length > 0 ? textPaths(asked, named) : allTexts(asked);
+  const named = args
+    .filter((arg) => arg !== '--fix')
+    .map((path) => relative(process.cwd(), path).split(sep).join('/') || '.');
+  const missing = named.find((path) => !existsSync(path));
+
+  if (missing !== undefined) {
+    throw new Error(`there is no file ${missing}`);
+  }
+
+  const all = named.length === 0 || named.some((path) => statSync(path).isDirectory()) ? allTexts(asked) : [];
+  const paths =
+    named.length === 0
+      ? all
+      : named.flatMap((path) =>
+          statSync(path).isDirectory()
+            ? all.filter((one) => path === '.' || one.startsWith(`${path}/`))
+            : textPaths(asked, [path]),
+        );
 
   if (args.includes('--fix')) {
     const changed = await fixTexts(asked, paths);
