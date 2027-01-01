@@ -868,6 +868,7 @@ test('a conflict that is half solved is found, and a heading is none', () => {
 test('characters that hide something stay out of code', () => {
   config('{ invisible: true, text: false }');
   const found = (/** @type {string} */ path, /** @type {string} */ text) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
     write(path, `${text}\n`);
     git('add', path);
     const { output } = solo('pre-commit');
@@ -933,6 +934,31 @@ test('characters that hide something stay out of code', () => {
     'the flag of England',
   );
   assert.equal(found('a.js', "const a = '\u202E'; // solo-allow"), '');
+
+  for (const [path, text] of [
+    ['ar.json', '{ "total": "\u200F{count} / {all}" }'],
+    ['he.yml', 'phone: "\u200E+972 3 555 0100"'],
+    ['a.po', 'msgstr "\u200FGitHub\u200F"'],
+    ['lang/ar/a.php', "return ['a' => '\u200F:count'];"],
+    ['a.ar-EG.ts', "export default { a: '\u200F{count}' };"],
+    ['lib/l10n/app_ar.dart', "const a = '\u200F{count}';"],
+    ['messages_ar.js', "export const a = '\u200F{count}';"],
+    ['lang/arabic.php', "return ['a' => '\u200F:count'];"],
+    ['locales/en.json', '{ "a": "\u200E{count}" }'],
+  ]) {
+    assert.equal(found(path, text), '', path);
+  }
+  for (const [path, text] of [
+    ['.github/workflows/ci.yml', 'run: npm test\u200E'],
+    ['deps/package.json', '{ "a\u200E": "1" }'],
+    ['src/sd-card.ts', "if (role === 'admin\u200E') {}"],
+    ['src/ar/scene.ts', "if (role === 'admin\u200E') {}"],
+    ['ps.js', "if (role === 'admin\u200E') {}"],
+  ]) {
+    assert.equal(found(path, text), 'U+200E', path);
+  }
+  assert.equal(found('ar.json', '{ "a": "x\u200By" }'), 'U+200B', 'a sign that no language needs there');
+  assert.equal(found('bar.ts', "const a = '\u200F{count}';"), 'U+200F', 'a name that only ends like a language');
 });
 
 test('leftovers of more languages and forms stay out of a commit', () => {
