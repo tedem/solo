@@ -935,6 +935,12 @@ test('characters that hide something stay out of code', () => {
   );
   assert.equal(found('a.js', "const a = '\u202E'; // solo-allow"), '');
 
+  assert.equal(found('a.js', '// One\u2028run();'), 'U+2028', 'the end of a comment');
+  assert.equal(found('a.js', '// One\u2029run();'), 'U+2029');
+  assert.equal(found('a.json', '{ "a": "One\u2028two" }'), '', 'data');
+  assert.equal(found('a.yml', '# One\u2028run: a'), 'U+2028', 'what some read as a line of its own');
+  assert.equal(found('a.json5', '{ // One\u2028 run: 1\n}'), 'U+2028');
+  assert.equal(found('b.yml', 'a: "One\u2028two"'), '');
   for (const [path, text] of [
     ['ar.json', '{ "total": "\u200F{count} / {all}" }'],
     ['he.yml', 'phone: "\u200E+972 3 555 0100"'],

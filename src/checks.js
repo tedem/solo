@@ -675,6 +675,9 @@ const UNSEEN = new RegExp(
 /** Say where a text goes, and have no use without one from right to left. */
 const MARKS = /[\u061C\u200E\u200F]/;
 
+/** End a line for JavaScript, but not for everyone who reads it, so that what seems to be in a comment runs. */
+const LINE_ENDS = /[\u2028\u2029]/;
+
 /** Languages that are written from right to left. */
 const LANGUAGE = '(?:ar|arc|ckb|dv|fa|he|iw|nqo|ps|sd|syr|ug|ur|yi)';
 /** One of them with its region in capitals, which hardly anything else is named by: `messages.he-IL.ts`. */
@@ -687,6 +690,9 @@ const LANGUAGE_ALONE = new RegExp(
 /** Where a project keeps its translations: `locales/`, `lib/l10n/`, `messages_ar.js`. */
 const TRANSLATIONS = /(?:^|[/._-])(?:locales?|lang(?:uage)?s?|i18n|l10n|translations?|messages|nls|intl)(?:[/._-]|$)/i;
 
+/** A comment that a sign for the end of a line ends for some who read YAML or JSON5, so that what follows counts. */
+const ENDS_COMMENT = /(?:^|\s)#.*[\u2028\u2029]|(?<!:)\/\/.*[\u2028\u2029]/;
+
 /** @param {true | import('../types/index.js').IgnoreConfig} setting @param {Source} source @returns {Found[]} */
 function invisible(setting, source) {
   const ignored = matcher(settings(setting).ignore);
@@ -694,6 +700,7 @@ function invisible(setting, source) {
   const isData = matcher(['*.{xml,xlf,xliff,resx,arb,po,pot,strings,stringsdict,properties,ftl,csv}']);
   // Where translations may be too.
   const mayBeData = matcher(['*.{json,json5,yml,yaml}']);
+  const hasComments = matcher(['*.{json5,yml,yaml}']);
   // The others are a matter of the check of texts there.
   const isChecked = matcher(['*.md', '*.markdown', '*.txt']);
 
@@ -701,6 +708,7 @@ function invisible(setting, source) {
     // A mark at the start of a file says how it is encoded.
     const shown = line === 1 ? text.replace(/^\uFEFF/, '') : text;
     const turn = TURNS.test(shown) ? turnIn(shown, !isText(path) && !isData(path)) : undefined;
+    const holdsData = isData(path) || mayBeData(path);
     const needsMarks =
       RIGHT_TO_LEFT.test(shown) ||
       isData(path) ||
@@ -708,11 +716,14 @@ function invisible(setting, source) {
       (mayBeData(path)
         ? TRANSLATIONS.test(path) || LANGUAGE_ALONE.test(path)
         : TRANSLATIONS.test(path) && LANGUAGE_ALONE.test(path));
+    const endsLine = holdsData ? hasComments(path) && ENDS_COMMENT.test(shown) : true;
     const sign =
       turn ??
       (isChecked(path)
         ? CARRIES.exec(shown)?.[0]
-        : (UNSEEN.exec(shown)?.[0] ?? (needsMarks ? undefined : MARKS.exec(shown)?.[0])));
+        : (UNSEEN.exec(shown)?.[0] ??
+          (endsLine ? LINE_ENDS.exec(shown)?.[0] : undefined) ??
+          (needsMarks ? undefined : MARKS.exec(shown)?.[0])));
 
     return sign && !ignored(path) && !text.includes(ALLOW)
       ? [
