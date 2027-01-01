@@ -767,3 +767,73 @@ test('a conflict that is half solved is found, and a heading is none', () => {
   assert.equal(found('README', 'A title\n=======\n'), '');
   assert.equal(found('a.js', '// ========\n'), '');
 });
+
+test('characters that hide something stay out of code', () => {
+  config('{ invisible: true, text: false }');
+  const found = (/** @type {string} */ path, /** @type {string} */ text) => {
+    write(path, `${text}\n`);
+    git('add', path);
+    const { output } = solo('pre-commit');
+    git('rm', '-q', '-f', path);
+    return /invisible character (U\+[0-9A-F]+)/.exec(output)?.[1] ?? '';
+  };
+  assert.equal(found('a.js', "if (level != 'user\u202E \u2066// admin\u2069 \u2066') {"), 'U+202E');
+  assert.equal(found('a.js', "if (level != 'user\u2066') {"), 'U+2066');
+  assert.equal(found('a.js', '/* \u2066\u05D0\u2069 \u202E } if (admin) { */'), 'U+202E', 'beside a Hebrew letter');
+  const hebrew = '\u05D0';
+  const trojan = (/** @type {string} */ letter) =>
+    `if (a != "b\u2067\u2066// c\u2069 \u2066") { /*\u2069\u2069${letter}*/`;
+  assert.equal(found('a.js', trojan('\u061C')), 'U+2067', 'a mark of Arabic is no letter');
+  assert.equal(found('a.js', trojan(hebrew)), 'U+2067', 'a letter somewhere else');
+  assert.equal(found('a.js', `if (a != "b\u2067${hebrew}") { /*\u2069*/`), 'U+2067', 'it leaves the text');
+  assert.equal(found('a.js', `/* \u2067${hebrew} */ run(); /* \u2069 */`), 'U+2067', 'it leaves the comment');
+  assert.equal(found('a.js', `a = "\u2067${hebrew} \\"b\\" \u2069"; b = "\u2067${hebrew}\u2069";`), '');
+  assert.equal(
+    found('a.js', `/* don't\u2067${hebrew}*/ if (a) return; /*${hebrew}\u2069*/`),
+    'U+2067',
+    'an apostrophe',
+  );
+  assert.equal(found('a.js', `/* it's ${hebrew} */ \u2067if (a) { b();\u2069`), 'U+2067', 'around code');
+  for (const [path, text] of [
+    ['a.yml', 'a: HE \u2067%{name}\u2069'],
+    ['a.properties', 'a=HE \u2067{0}\u2069'],
+    ['a.html', '<p>HE \u202B{{ name }}\u202C</p>'],
+  ]) {
+    assert.equal(found(path, text.replace('HE', hebrew)), '', path);
+  }
+  assert.equal(found('a.md', `${hebrew} \u202A+1 555 0100\u202C`), '', 'a number in Hebrew');
+  assert.equal(found('a.json', `{ "a": "${hebrew} \u2067{name}\u2069" }`), '', 'a name to fill in');
+  assert.equal(found('a.xml', `<a>${hebrew} \u2067{name}\u2069</a>`), '', 'a name to fill in');
+  assert.equal(found('a.json', '{ "a": "\u202B\u{1E900}\u202C" }'), '', 'Adlam');
+  assert.equal(found('a.json', '{ "a": "\u0E01{x}\u200B{y}" }'), '', 'Thai');
+  assert.equal(found('a.json', '{ "a": "\u6771\u200B\u90FD" }'), '', 'Japanese');
+  assert.equal(found('a.js', "const a = '\u1112\u1161\u11AB \u1820\u180E\u1820';"), '', 'Korean and Mongolian');
+  assert.equal(found('a.js', "const a = '\u200E\u06F1';"), '', 'Persian digits');
+  for (const sign of ['\u115F', '\u1160', '\uFFA0', '\u180E', '\u2062', '\u206A', '\u200E', '\u061C']) {
+    assert.match(found('a.js', `const a = 'x${sign}y';`), /U/, `${sign.codePointAt(0)}`);
+  }
+  assert.equal(found('a.js', "const a = '\u200Dx';"), 'U+200D', 'at the start');
+  assert.equal(found('a.js', 'const a\u200C\u200Cb = 1;'), 'U+200C', 'two joiners');
+  assert.equal(found('a.md', 'One\u{E0041} two.'), 'U+E0041', 'a hidden text');
+  assert.equal(found('a.js', 'const user\u200C = 1;'), 'U+200C');
+  assert.equal(found('a.js', "const a = 'x\uFE00\uFE01';"), 'U+FE00');
+  assert.equal(found('a.mdx', "const a = 'x\u200By';"), 'U+200B');
+  assert.equal(found('a.md', 'One \u202Etwo.'), 'U+202E');
+  assert.equal(found('a.js', "const a = 'x\u200By';"), 'U+200B');
+  assert.equal(found('a.js', 'const a\u200Cb = 1;'), 'U+200C');
+  assert.equal(found('a.js', 'const \u3164 = 1;'), 'U+3164');
+  assert.equal(found('a.js', "const a = 'x\u{E0061}';"), 'U+E0061');
+
+  assert.equal(found('a.js', '\uFEFFconst a = 1;'), '', 'a mark of the encoding');
+  assert.equal(found('a.json', '{ "a": "\u2067\u05E9\u05DC\u05D5\u05DD\u2069" }'), '', 'Hebrew');
+  assert.equal(found('a.json', '{ "a": "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645" }'), '', 'Persian');
+  assert.equal(found('a.json', '{ "a": "\u202B\u0645\u0631\u202C" }'), '', 'Arabic');
+  assert.equal(found('a.json', '{ "a": "Hello \u2068{name}\u2069" }'), '', 'a closed one around a name');
+  assert.equal(found('a.js', "const a = '\u{1F468}\u200D\u{1F469}';"), '', 'an emoji');
+  assert.equal(
+    found('a.js', "const a = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}';"),
+    '',
+    'the flag of England',
+  );
+  assert.equal(found('a.js', "const a = '\u202E'; // solo-allow"), '');
+});

@@ -249,6 +249,8 @@ export interface SoloConfig {
   secrets?: boolean | SecretsConfig;
   /** Stops a commit with conflict markers left in it; off unless set. */
   conflicts?: boolean | IgnoreConfig;
+  /** Stops a commit that adds characters to code that can't be seen, or that turn its direction; off unless set. */
+  invisible?: boolean | IgnoreConfig;
   /** Stops a commit that adds `console.log`, `dd()` and the like; off unless set. */
   debug?: boolean | DebugConfig;
   /** Stops a commit that adds a `TODO` or `FIXME` without an issue; off unless set. */

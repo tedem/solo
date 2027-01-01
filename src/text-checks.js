@@ -18,10 +18,10 @@
 const UNSPACED = String.raw`[\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}\p{scx=Tibetan}\p{scx=Javanese}\p{scx=Balinese}\p{scx=Han}\p{scx=Hira}\p{scx=Kana}]`;
 
 /** A place where a line may break. Beside a script without spaces it is meant, also with a tag or a name between. */
-const ZERO_WIDTH_SPACE = String.raw`\u200B(?<!${UNSPACED}[^\n]{0,80}\u200B)(?![^\n]{0,80}${UNSPACED})`;
+export const ZERO_WIDTH_SPACE = String.raw`\u200B(?<!${UNSPACED}[^\n]{0,80}\u200B)(?![^\n]{0,80}${UNSPACED})`;
 
-const code = (/** @type {string} */ found) =>
-  `U+${(found.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
+/** How a character is named that can't be seen. @param {string} found */
+export const codePoint = (found) => `U+${(found.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0')}`;
 
 /**
  * What everyone agrees is a mistake. On unless a project turns it off, so nothing that may be right belongs here.
@@ -39,19 +39,19 @@ export const BASIC = {
   // The joiners U+200C and U+200D stay: Emoji and many scripts need them.
   invisible: {
     pattern: new RegExp(`${ZERO_WIDTH_SPACE}|[\\u2060\\uFEFF]`, 'gu'),
-    say: (found) => `there is an invisible character, ${code(found)},`,
+    say: (found) => `there is an invisible character, ${codePoint(found)},`,
     hint: 'Delete it. If it is meant, write it so that it can be seen, such as "&#x200B;" in Markdown.',
   },
   // Tabs, line ends, and the page breaks of old text files are no mistake.
   control: {
     // eslint-disable-next-line no-control-regex -- They are what it looks for.
     pattern: /[\u0001-\u0008\u000B\u000E-\u001F\u007F-\u0084\u0086-\u009F]/g,
-    say: (found) => `there is a control character, ${code(found)},`,
+    say: (found) => `there is a control character, ${codePoint(found)},`,
     hint: "Delete it: It can't be seen, and comes from a terminal or a broken copy.",
   },
   broken: {
     pattern: /[\uFFFD\uFFFE\uFFFF]+/g,
-    say: (found) => `there is a broken character, ${code(found)},`,
+    say: (found) => `there is a broken character, ${codePoint(found)},`,
     hint: 'A letter was lost when the text was saved or copied. Write it again.',
   },
 };

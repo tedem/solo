@@ -226,6 +226,7 @@ const SETTINGS = /** @satisfies {Kinds<import('../types/index.js').SoloConfig>} 
     ),
   ],
   conflicts: [...FLAG, object(IGNORE)],
+  invisible: [...FLAG, object(IGNORE)],
   debug: [
     ...FLAG,
     object(

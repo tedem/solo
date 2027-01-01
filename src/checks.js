@@ -4,6 +4,7 @@ import { dirname, isAbsolute, relative } from 'node:path';
 import picomatch from 'picomatch';
 import { changedFiles, staged } from './diff.js';
 import { askGit, git } from './git.js';
+import { codePoint, ZERO_WIDTH_SPACE } from './text-checks.js';
 
 /**
  * @typedef {import('../types/index.js').SoloConfig} SoloConfig
@@ -429,6 +430,132 @@ function conflicts(setting, source) {
   return [...left, ...rest].map(({ path, line, text }) => ({
     text: `conflict marker "${text.slice(0, 7)}" left in ${path}:${line}`,
   }));
+}
+
+/** Scripts that are written from right to left, which may need signs that turn the direction. */
+const BESIDE = String.raw`[\p{scx=Arab}\p{scx=Hebr}\p{scx=Syrc}\p{scx=Thaa}\p{scx=Nkoo}\p{scx=Adlm}\p{scx=Rohg}]`;
+/** U+061C belongs to Arabic, and can't be seen either. */
+const RIGHT_TO_LEFT = new RegExp(String.raw`(?!\u061C)${BESIDE}`, 'u');
+const LETTER = new RegExp(String.raw`(?=\p{L})${BESIDE}`, 'u');
+
+/** Turns the direction of what follows, so that code is shown in another order than it runs (CVE-2021-42574). */
+const TURNS = /[\u202A-\u202E\u2066-\u2069]/u;
+
+/** One that is closed again, with none inside. */
+const CLOSED =
+  /([\u2066-\u2068])([^\u202A-\u202E\u2066-\u2069]*)\u2069|([\u202A\u202B])([^\u202A-\u202E\u2066-\u2069]*)\u202C/gu;
+
+/**
+ * Finds out whether what is between two places leaves the text or the comment it begins in, when it is asked from the
+ * left to the right.
+ *
+ * @param {string} text
+ */
+function leaves(text) {
+  let at = 0;
+  let quote = '';
+  const read = (/** @type {number} */ to) => {
+    for (; at < to; at += 1) {
+      const sign = text[at];
+
+      if (sign === '\\') {
+        at += 1;
+      } else if (quote ? sign === quote : /["'`]/.test(sign)) {
+        quote = quote ? '' : sign;
+        at += 1;
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  return (/** @type {number} */ from, /** @type {string} */ inside) => {
+    while (read(from));
+
+    // Without one that closes it, it is an apostrophe.
+    const isQuoted = quote !== '' && text.lastIndexOf(quote) >= from;
+
+    return isQuoted ? read(from + inside.length) || inside.includes('*/') : /\*\/|-->/.test(inside);
+  };
+}
+
+/** A name whose value is filled in, such as `{name}`, `%{name}`, and `%s`. */
+const FILLED_IN = /^\s*(?:[$%#]?\{{1,2}[\w\s.$,'-]*\}{1,2}|%[\d$]*[@sd])\s*$/;
+
+/** The first sign that turns the direction and isn't meant so, or nothing. @param {string} text @param {boolean} runs */
+function turnIn(text, runs) {
+  const beside = RIGHT_TO_LEFT.test(text);
+  let rest = text;
+
+  // From the inside out. No text needs more of them inside one another.
+  for (let depth = 0; depth < 10; depth += 1) {
+    const isOut = leaves(rest);
+    rest = rest.replace(CLOSED, (whole, isolate, isolated, embed, embedded, index) => {
+      const inside = isolated ?? embedded;
+      // Around letters from left to right, the first changes nothing, nor does the one that goes by what is inside.
+      const isPlain = isolate === '\u2066' || (isolate === '\u2068' && !LETTER.test(inside));
+
+      if (isPlain) {
+        return inside;
+      }
+
+      const isMeant = LETTER.test(inside) || (beside && (embed === '\u202A' || !runs || FILLED_IN.test(inside)));
+
+      return isMeant && !(runs && isOut(index + 1, inside)) ? inside : whole;
+    });
+  }
+
+  return TURNS.exec(rest)?.[0];
+}
+
+/** What can carry a text that nobody sees: signs of their own for each letter, or several that choose a form. */
+const HIDDEN_TEXT = String.raw`[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]{2,}|(?<![\u{1F3F4}\u{E0020}-\u{E007E}])[\u{E0000}-\u{E007F}]`;
+const CARRIES = new RegExp(HIDDEN_TEXT, 'u');
+
+/** What can't be seen, and has no use in code. The joiners stay where emoji and other scripts need them. */
+const UNSEEN = new RegExp(
+  [
+    HIDDEN_TEXT,
+    ZERO_WIDTH_SPACE,
+    String.raw`[\u2060-\u2064\u206A-\u206F\uFEFF\u3164\uFFA0]`,
+    // Korean and Mongolian are written with these.
+    String.raw`(?<![\u1100-\u115F])\u1160|\u115F(?![\u1160-\u11A7])|(?<!\p{scx=Mong})\u180E`,
+    String.raw`(?<=[\w$])[\u200C\u200D]+(?![^\0-\x7F])|(?<=["'\x60])[\u200C\u200D]+(?=[\w$])`,
+  ].join('|'),
+  'u',
+);
+
+/** Say where a text goes, and have no use without one from right to left. */
+const MARKS = /[\u061C\u200E\u200F]/;
+
+/** @param {true | import('../types/index.js').IgnoreConfig} setting @param {Source} source @returns {Found[]} */
+function invisible(setting, source) {
+  const ignored = matcher(settings(setting).ignore);
+  // Translations, in which nothing runs.
+  const isData = matcher(['*.{xml,xlf,xliff,resx,arb,po,pot,strings,stringsdict,properties,ftl,csv}']);
+  // The others are a matter of the check of texts there.
+  const isChecked = matcher(['*.md', '*.markdown', '*.txt']);
+
+  return source.lines().flatMap(({ path, line, text }) => {
+    // A mark at the start of a file says how it is encoded.
+    const shown = line === 1 ? text.replace(/^\uFEFF/, '') : text;
+    const turn = TURNS.test(shown) ? turnIn(shown, !isText(path) && !isData(path)) : undefined;
+    const sign =
+      turn ??
+      (isChecked(path)
+        ? CARRIES.exec(shown)?.[0]
+        : (UNSEEN.exec(shown)?.[0] ?? (RIGHT_TO_LEFT.test(shown) ? undefined : MARKS.exec(shown)?.[0])));
+
+    return sign && !ignored(path) && !text.includes(ALLOW)
+      ? [
+          {
+            text: `invisible character ${codePoint(sign)} in ${path}:${line}`,
+            hint: `${sign === turn ? 'It can show the line in another order than it runs' : "It can't be seen"}. Delete it, or write its code if it is meant.`,
+          },
+        ]
+      : [];
+  });
 }
 
 const UNITS = { B: 1, KB: 1000, MB: 1000 ** 2, GB: 1000 ** 3 };
@@ -899,7 +1026,19 @@ function author(setting, source) {
 }
 
 /** @type {Record<string, (setting: any, source: Source) => Found[]>} */
-const CHECKS = { secrets, conflicts, debug, todos, whitespace, fileNames, fileSize, lockfile, author, branch };
+const CHECKS = {
+  secrets,
+  conflicts,
+  invisible,
+  debug,
+  todos,
+  whitespace,
+  fileNames,
+  fileSize,
+  lockfile,
+  author,
+  branch,
+};
 
 /** Those for a merge, whose files were checked where they come from: Only what is new in it counts. */
 const OF_MERGE = ['secrets', 'conflicts'];

@@ -74,6 +74,7 @@ Each part is an option of its own. A check that isn't in the file doesn't run, e
 | `commitMessage`     | Checks the message of each commit. `false` turns it off                                                                                                                                    | On, `strict` |
 | `secrets`           | Stops a commit that adds a key, a token, a password, or a file such as `.env`                                                                                                              | Off          |
 | `conflicts`         | Stops a commit with conflict markers left in it                                                                                                                                            | Off          |
+| `invisible`         | Stops a commit that adds characters to code that can't be seen, or that show it in another order than it runs                                                                              | Off          |
 | `debug`             | Stops a commit that adds `console.log`, `debugger`, `dd()`, `dbg!`, and the like                                                                                                           | Off          |
 | `todos`             | Stops a commit that adds a `TODO`, `FIXME`, or `HACK` without an issue, such as `TODO: #12`                                                                                                | Off          |
 | `whitespace`        | Stops a commit that adds spaces at the end of a line, Windows line ends, or a file without a last newline                                                                                  | Off          |
@@ -168,6 +169,7 @@ export default defineConfig({
     patterns: { 'Acme key': /acme_[a-z0-9]{32}/, 'Google key': false },
   },
   conflicts: { ignore: ['*.md'] },
+  invisible: { ignore: ['dist/**'] },
   debug: {
     ignore: ['scripts/**'],
     patterns: { 'console.log': false, inspect: { files: '**/*.php', pattern: /\binspect\(/ } },
@@ -203,6 +205,8 @@ The hook of a commit can be skipped, and `git rebase`, `git cherry-pick`, and so
 Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, such as `your-password-here`, pass, and so do keys that are made to be seen, such as `pk_live_...`. A password made of words, such as `sunshine2024`, passes too, and so may a short random one: It doesn't replace care.
 
 `conflicts` also finds a conflict that is half solved, with only `=======` or `|||||||` left. In texts, such as Markdown, these may be a heading or a table, and pass, and so does a heading of up to seven letters in a comment or a text of several lines in a program.
+
+`invisible` finds the characters that turn the direction of a text, in every file, and those that can carry a hidden text, and in code also others that can't be seen, such as U+200B. Soft hyphens (U+00AD) pass. What Arabic, Hebrew, Persian, and other scripts need is left alone, and so are emoji.
 
 `debug` looks for these, and passes a line that is a comment as a whole:
 
