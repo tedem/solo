@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { BIN, PACKAGE, TOKEN, config, dir, env, files, git, solo, withRemote, write } from './repository.js';
+import { BIN, PACKAGE, TOKEN, config, dir, env, files, git, run, solo, withRemote, write } from './repository.js';
 
 test('a pull request from a fork may keep the name of its branch', () => {
   config('{ commitMessage: false, branch: true }');
@@ -405,8 +405,51 @@ test('what others pushed is left out, and what nobody pushed is not', () => {
   assert.match(solo('check').output, /0 commits checked/);
   env.CI = 'true';
   const { output } = solo('check');
+  // Nor does a clone always know which branch is the main one.
+  git('remote', 'set-head', 'origin', '-d');
+  const named = solo('check');
+  git('switch', '-q', '--detach');
+  const detached = solo('check');
+  // A clone of one branch has an upstream, which holds all of it.
+  git('switch', '-q', 'feat/five');
+  git('branch', '--set-upstream-to=origin/feat/five');
+  const tracked = solo('check');
+  git('remote', 'set-head', 'origin', 'trunk');
+  const both = solo('check').output;
   delete env.CI;
   assert.match(output, /1 of 1 refused/);
+  assert.match(both, /1 of 1 refused/);
+
+  // What can't be told stops nobody, but isn't passed over in silence either.
+  for (const { status, output: all } of [named, detached, tracked]) {
+    assert.equal(status, 0, all);
+    assert.match(all, /! Commits\s+none found[\s\S]*solo check --from <commit>/);
+  }
+});
+
+test('a clone that is cut off stops nobody in a CI that says nothing', () => {
+  const commit = (/** @type {string} */ message) => git('commit', '-q', '--no-verify', '--allow-empty', '-m', message);
+  config('{ commitMessage: true }');
+  commit('chore: init');
+  git('switch', '-q', '-c', 'feat/one');
+  commit('feat: add one');
+  git('switch', '-q', 'main');
+  Array.from({ length: 6 }, (_, index) => commit(`feat: add page ${index}`));
+  git('switch', '-q', 'feat/one');
+  git('merge', '-q', '--no-verify', '--no-edit', 'main');
+  commit('feat: add two');
+  const clone = (/** @type {number} */ depth) => {
+    const name = `node_modules/clone-${depth}`;
+    git('clone', '-q', '--no-single-branch', '-b', 'feat/one', `--depth=${depth}`, `file://${dir}`, name);
+    git('-C', name, 'remote', 'set-head', 'origin', 'main');
+    write(`${name}/solo.config.js`, 'export default { commitMessage: true };\n');
+    return run('sh', ['-c', `cd ${name} && CI=true "${process.execPath}" "${BIN}" check`]);
+  };
+  const cut = clone(2);
+  assert.equal(cut.status, 0, cut.output);
+  assert.match(cut.output, /! Commits\s+none found/);
+  const whole = clone(20);
+  assert.match(whole.output, /2 commits checked/);
 });
 
 test('a branch with a history of its own counts as a whole', () => {

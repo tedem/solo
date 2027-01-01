@@ -572,12 +572,19 @@ async function showHistory(config, commits, open, room, messages = true) {
 export async function check(args) {
   const config = await readConfig();
   await checkSkip();
-  const { from, to, commits, all, isPart } = readRange(args);
+  const { from, to, commits, all, isPart, isUnsure } = readRange(args);
   // Without a new commit, as for a tag on the main branch, no file tells which commands are needed: All are.
   const commands = commandsFor(config.prePush, () => (from && all.length > 0 ? filesBetween(from, to) : undefined));
   const pullRequest = config.pullRequest && config.commitMessage !== false && from ? readPullRequest() : undefined;
   const room = roomFor(['Commit messages', ...(pullRequest ? [TITLE] : []), ...commands.map(({ title }) => title)]);
   let failed = false;
+
+  if (isUnsure) {
+    print(row('warn', 'Commits', 'none found', room));
+    print(
+      `\n${suggest('To check them in this CI, name the commit before the first one:', 'npx solo check --from <commit>')}\n`,
+    );
+  }
 
   if (config.commitMessage !== false && commits.length > 0) {
     const reports = await checkMessages(commits);

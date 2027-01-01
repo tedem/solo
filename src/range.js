@@ -88,7 +88,7 @@ function pushedAfter(id, pushed = id !== undefined) {
   return first || isGone(`${id}`) ? mainBranch() : `${id}`;
 }
 
-/** Whether a commit isn't before this one any more. In a clone that is cut off, it can't be told. @param {string} id */
+/** Whether a commit isn't before this one anymore. In a clone that is cut off, it can't be told. @param {string} id */
 const isGone = (id) =>
   askGit('rev-parse', '--is-shallow-repository') === 'false' && askGit('merge-base', id, 'HEAD') !== id;
 
@@ -137,11 +137,31 @@ function before() {
   return ofRemote() || mainBranch() || unpushed();
 }
 
-/** What the remote has of this branch. Its upstream may also be another branch here. */
-const ofRemote = () =>
-  askGit('rev-parse', '--symbolic-full-name', '@{upstream}').startsWith('refs/remotes/')
+/**
+ * What the remote has of this branch. Its upstream may also be another branch here. In a CI, the remote has all of it
+ * already. Its commits then begin where it left the main branch, as far as the clone can tell.
+ */
+function ofRemote() {
+  const found = askGit('rev-parse', '--symbolic-full-name', '@{upstream}').startsWith('refs/remotes/')
     ? askGit('rev-parse', '--verify', '--quiet', '@{upstream}')
     : '';
+
+  const isWhole = process.env.CI && found !== '' && found === askGit('rev-parse', 'HEAD');
+  const main = isWhole ? askGit('rev-parse', '--verify', '--quiet', 'refs/remotes/origin/HEAD') : '';
+
+  if (!main || askGit('merge-base', main, 'HEAD') === '') {
+    return found;
+  }
+
+  // In a clone that is cut off, some of them may be missing.
+  const cut = cutOff();
+  return cut.length > 0 &&
+    askGit('rev-list', `${main}..HEAD`)
+      .split('\n')
+      .some((id) => cut.includes(id))
+    ? found
+    : '';
+}
 
 /**
  * What to leave out of the commits, for `git rev-list`: those that were checked where they come from. A merge, or a
@@ -167,7 +187,7 @@ function seenElsewhere() {
 
 /**
  * @param {string[]} args `--from <commit>` and `--to <commit>`.
- * @returns {{ from: string, to: string, commits: string[], all: string[], isPart: boolean }} `from` is empty when all commits count. Oldest first; `all` has the merges too. `isPart`: Between `from` and `to` may be others, which don't count.
+ * @returns {{ from: string, to: string, commits: string[], all: string[], isPart: boolean, isUnsure: boolean }} `from` is empty when all commits count. Oldest first; `all` has the merges too. `isPart`: Between `from` and `to` may be others, which don't count. `isUnsure`: None was found, in a CI that doesn't say where they begin.
  */
 export function readRange(args) {
   /** @type {Record<string, string>} */
@@ -214,6 +234,12 @@ export function readRange(args) {
     commits,
     all: every.filter((commit) => commit !== own || commits.includes(commit)),
     isPart: known.length > 0,
+    isUnsure:
+      every.length === 0 &&
+      Boolean(process.env.CI) &&
+      !given.from &&
+      !process.env.GITHUB_EVENT_PATH &&
+      !process.env.CI_COMMIT_BEFORE_SHA,
   };
 }
 
