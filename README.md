@@ -349,7 +349,7 @@ Leave it off when a command depends on something else, such as a database, a ser
 
 ## Check in a CI
 
-Hooks can be skipped. `solo check` runs the same checks for commits already made: each message, what each commit adds, the texts, the name of the branch, and the commands of `prePush`. In a merge, it looks for secrets and conflict markers that are in none of the merged branches. It finds the commits of a pull request, a merge queue, or a push by itself in GitHub Actions and GitLab CI; elsewhere it takes those the remote doesn't have. A new branch counts from where it left the main one, and so does one whose commits a forced push replaced. When the main branch itself is replaced, all of its commits count. When some of them are missing from the clone, it stops and says so.
+Hooks can be skipped. `solo check` runs the same checks for commits already made: each message, what each commit adds, the texts, the name of the branch, and the commands of `prePush`. In a merge, it looks for secrets and conflict markers that are in none of the merged branches. It finds the commits of a pull request, a merge queue, or a push by itself in GitHub Actions and GitLab CI; elsewhere it takes those the remote doesn't have. Commits that the main branch already has don't count again when they are merged into another one. In another CI, name the commit before the first one with `--from`. A new branch counts from where it left the main one, and so does one whose commits a forced push replaced. When the main branch itself is replaced, all of its commits count. When some of them are missing from the clone, it stops and says so.
 
 ```yaml
 # .github/workflows/solo.yml

@@ -359,6 +359,56 @@ test('a new branch is checked from where it left the main one', () => {
   assert.match(onGitHub('refs/heads/feat/two', NONE), /the branch trunk isn't here\. In a CI,\s+fetch the whole/);
 });
 
+test('what a merge brings from the main branch is checked there', () => {
+  branchOffMain();
+  git('push', '-u', 'origin', 'HEAD:feat/two');
+  git('switch', '-q', 'trunk');
+  git('commit', '-q', '--allow-empty', '-m', 'Others Commit.');
+  git('push', 'origin', 'trunk');
+  git('switch', '-q', 'feat/two');
+  git('merge', '-q', '--no-edit', '--no-ff', 'trunk');
+  assert.doesNotMatch(solo('check').output, /refused/);
+  git('branch', '--unset-upstream');
+  git('remote', 'set-head', 'origin', '--delete');
+  assert.doesNotMatch(solo('check').output, /refused/, 'without an upstream');
+  const before = git('rev-parse', 'HEAD^1').output.trim();
+  assert.match(onGitHub('refs/heads/feat/two', before), /0 commits checked/);
+  assert.match(onGitLab('feat/two', before), /0 commits checked/);
+});
+
+test('what others pushed is left out, and what nobody pushed is not', () => {
+  branchOffMain();
+  git('push', '-u', 'origin', 'HEAD:feat/two');
+  git('switch', '-q', 'trunk');
+  write('o.md', 'We saw the the cat.\n');
+  git('add', '-f', 'o.md');
+  git('commit', '-q', '--no-verify', '-m', 'docs: add cat');
+  git('push', 'origin', 'trunk');
+  git('switch', '-q', 'feat/two');
+  git('rebase', '-q', 'trunk');
+  assert.match(solo('check').output, ONE, 'the text of another');
+
+  git('switch', '-q', '-c', 'develop', 'trunk');
+  git('commit', '-q', '--allow-empty', '-m', 'Others Commit.');
+  git('push', 'origin', 'develop');
+  git('remote', 'set-head', 'origin', 'trunk');
+  git('switch', '-q', '--no-track', '-c', 'feat/three');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add three');
+  assert.match(solo('check').output, ONE, 'made from another branch');
+
+  git('switch', '-q', '-c', 'feat/four', 'trunk');
+  git('commit', '-q', '--allow-empty', '-m', 'Bad One.');
+  git('switch', '-q', '--track', '-c', 'feat/five', 'feat/four');
+  assert.match(solo('check').output, /1 of 1 refused/, 'its upstream is a branch here');
+  // In another CI, the remote has the branch already.
+  git('push', 'origin', 'feat/five');
+  assert.match(solo('check').output, /0 commits checked/);
+  env.CI = 'true';
+  const { output } = solo('check');
+  delete env.CI;
+  assert.match(output, /1 of 1 refused/);
+});
+
 test('a branch with a history of its own counts as a whole', () => {
   branchOffMain();
   git('switch', '-q', '--orphan', 'site');

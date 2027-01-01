@@ -134,12 +134,40 @@ function before() {
     );
   }
 
-  return askGit('rev-parse', '--verify', '--quiet', '@{upstream}') || mainBranch() || unpushed();
+  return ofRemote() || mainBranch() || unpushed();
+}
+
+/** What the remote has of this branch. Its upstream may also be another branch here. */
+const ofRemote = () =>
+  askGit('rev-parse', '--symbolic-full-name', '@{upstream}').startsWith('refs/remotes/')
+    ? askGit('rev-parse', '--verify', '--quiet', '@{upstream}')
+    : '';
+
+/**
+ * What to leave out of the commits, for `git rev-list`: those that were checked where they come from. A merge, or a
+ * branch made from another one, brings them in.
+ *
+ * @returns {string[]}
+ */
+function seenElsewhere() {
+  const { env } = process;
+
+  if (env.GITHUB_BASE_REF || env.CI_MERGE_REQUEST_DIFF_BASE_SHA || isMergedByGitLab()) {
+    return [];
+  }
+
+  if (env.GITHUB_EVENT_PATH || env.CI_COMMIT_BEFORE_SHA) {
+    const main = isOnMain() || !nameOfMain() ? '' : `refs/remotes/origin/${nameOfMain()}`;
+    return main && askGit('rev-parse', '--verify', '--quiet', main) ? ['--not', main] : [];
+  }
+
+  // In another CI, the remote has them all.
+  return env.CI && !ofRemote() && mainBranch() ? [] : ['--not', '--remotes'];
 }
 
 /**
  * @param {string[]} args `--from <commit>` and `--to <commit>`.
- * @returns {{ from: string, to: string, commits: string[], all: string[] }} `from` is empty when all commits count. Oldest first; `all` has the merges too.
+ * @returns {{ from: string, to: string, commits: string[], all: string[], isPart: boolean }} `from` is empty when all commits count. Oldest first; `all` has the merges too. `isPart`: Between `from` and `to` may be others, which don't count.
  */
 export function readRange(args) {
   /** @type {Record<string, string>} */
@@ -162,8 +190,10 @@ export function readRange(args) {
 
   // A branch with a history of its own has nothing in common with it, so that all of its commits count.
   const from = start && askGit('merge-base', start, to) ? start : '';
+
+  const known = given.from || given.to ? [] : seenElsewhere();
   const list = (/** @type {string[]} */ ...more) =>
-    git(['rev-list', '--reverse', '--topo-order', ...more, from ? `${from}..${to}` : to])
+    git(['rev-list', '--reverse', '--topo-order', ...more, from ? `${from}..${to}` : to, ...known])
       .split('\n')
       .filter(Boolean);
   const every = list();
@@ -178,7 +208,13 @@ export function readRange(args) {
   const own = isMergedByGitHub() || isMergedByGitLab() ? git(['rev-parse', 'HEAD']).trim() : '';
   const commits = list('--no-merges');
 
-  return { from, to, commits, all: every.filter((commit) => commit !== own || commits.includes(commit)) };
+  return {
+    from,
+    to,
+    commits,
+    all: every.filter((commit) => commit !== own || commits.includes(commit)),
+    isPart: known.length > 0,
+  };
 }
 
 /** What chooses commits in a way that is left to commitlint, or names a message instead. */

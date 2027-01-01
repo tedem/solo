@@ -572,7 +572,7 @@ async function showHistory(config, commits, open, room, messages = true) {
 export async function check(args) {
   const config = await readConfig();
   await checkSkip();
-  const { from, to, commits, all } = readRange(args);
+  const { from, to, commits, all, isPart } = readRange(args);
   const commands = commandsFor(config.prePush, () => (from ? filesBetween(from, to) : undefined));
   const pullRequest = config.pullRequest && config.commitMessage !== false && from ? readPullRequest() : undefined;
   const room = roomFor(['Commit messages', ...(pullRequest ? [TITLE] : []), ...commands.map(({ title }) => title)]);
@@ -602,7 +602,8 @@ export async function check(args) {
 
   const ofBranch = quickChecks({ branch: config.branch });
   // A merge may bring something that is in none of its parents.
-  const ofCommits = checksOfCommits({ ...config, branch: false }, sourcesOf(all));
+  const sources = sourcesOf(all);
+  const ofCommits = checksOfCommits({ ...config, branch: false }, sources);
   const ran = ofBranch.ran + ofCommits.ran;
   const found = [...ofBranch.found, ...ofCommits.found];
 
@@ -616,7 +617,12 @@ export async function check(args) {
   // As they are at the end, for a later commit may have corrected an earlier one.
   const diff = from ? [`${from}...${to}`] : [git(['hash-object', '-t', 'tree', '--stdin'], '').trim(), to];
 
-  if (commits.length > 0 && !(await showTexts(config, changedTexts(config, diff, `${to}:`), room))) {
+  // What others changed meanwhile isn't checked here.
+  const own = new Set(isPart ? sources.flatMap((source) => source.paths()) : []);
+  const texts =
+    commits.length > 0 ? changedTexts(config, diff, `${to}:`).filter(({ path }) => !isPart || own.has(path)) : [];
+
+  if (commits.length > 0 && !(await showTexts(config, texts, room))) {
     failed = true;
   }
 
