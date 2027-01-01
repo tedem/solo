@@ -828,6 +828,10 @@ export function branchName(setting, name) {
 
 const SCRIPTS = '**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,svelte}';
 const PHP = '**/*.php';
+const TESTS = [
+  '**/*{.,-,_}{test,spec,cy}.{js,jsx,ts,tsx,mjs,cjs,mts,cts}',
+  '**/{__tests__,test,tests}/**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}',
+];
 
 /**
  * What is written to look into a running program, and left behind.
@@ -844,24 +848,59 @@ export const LEFTOVERS = {
   },
   debugger: { files: SCRIPTS, pattern: /(?:^|[;{)\s])debugger\s*;|(?:^|[;{)]|\belse\b)\s*debugger\s*$/ },
   '.only': {
-    files: '**/*.{test,spec,cy}.{js,jsx,ts,tsx,mjs,cjs}',
-    pattern: /\b(?:it|test|describe|context|suite)\.only\(/,
+    files: TESTS,
+    pattern:
+      /\b(?:it|test|describe|context|suite|specify|bench)(?:\.\w+(?:\([^()]{0,200}\))?){0,5}\.only(?:\.\w+)?(?:<[^()]{0,200}>)?[(`]/,
   },
+  // A project may have a function named `fit`, so the test itself has to follow, or the end of the line after a name.
+  'focused test': {
+    files: TESTS,
+    pattern: new RegExp(
+      [
+        String.raw`^\s*(?:(?:fdescribe|fcontext)\(|(?:fit|fdescribe|fcontext)\.each[(\x60]`,
+        String.raw`fit\(\s*(["'\x60]).*?\1\s*,?\s*(?:$|(?:\{[^}]*\}\s*,\s*)?(?:async\b|function\b|\w+\s*=>|\([^()]*(?:$|\)\s*(?::[^=]*)?=>)|(?:fakeAsync|waitForAsync|inject)\())`,
+        String.raw`fit\(\s*[\w.$]+\s*,\s*(?:async\b|function\b|\(\)\s*=>\s*\{\s*$))`,
+      ].join('|'),
+    ),
+  },
+  'pause()': { files: TESTS, pattern: /\b(?:page|cy)\.pause\(\)/ },
   dd: { files: PHP, pattern: /(?<!function\s+|::|->|[\w$\\])(?:dd|ddd)\(|->dd\(|@dd\(/ },
   dump: { files: PHP, pattern: /(?<!function\s+|::|->|[\w$\\])(?:dump|var_dump)\(|->dump\(\)|@dump\(/ },
   ray: { files: PHP, pattern: /(?<!function\s+|::|->|[\w$\\])ray\(/ },
-  'dbg!': { files: '**/*.rs', pattern: /\bdbg!\(/ },
-  breakpoint: { files: '**/*.py', pattern: /(?<![\w.]|def\s+)breakpoint\(\)|\bi?pdb\.set_trace\(/ },
-  'binding.pry': { files: '**/*.{rb,erb,rake}', pattern: /\bbinding\.(?:pry|irb)\b|^\s*byebug\b/ },
+  'dbg!': { files: '**/*.rs', pattern: /\bdbg!\s*[([{]/ },
+  breakpoint: {
+    files: '**/*.py',
+    pattern:
+      /(?<![\w.]|def\s+)(?:breakpoint|set_trace)\(|\b(?:i?pdb|pudb|wdb|rpdb|web_pdb|rdb|pytest)\.set_trace\(|\bpu\.db\b|\bdebugpy\.breakpoint\(/,
+  },
+  'binding.pry': {
+    files: '**/{*.{rb,erb,rake,haml,slim},Rakefile}',
+    pattern: /\bbinding\.(?:pry|remote_pry|irb|break|b)\b(?!\s*=)|(?:<%-?|^\s*-)\s*(?:byebug|debugger)\s*(?:-?%>|$)/,
+  },
+  byebug: {
+    files: '**/{*.{rb,rake},Rakefile}',
+    pattern: /(?:^|[;{]|&&|\bthen\b)\s*(?:byebug|debugger)\s*(?:$|[;#(}]|(?:if|unless)\b)/,
+  },
+  'focused spec': {
+    files: '**/*_spec.rb',
+    pattern: /^\s*(?:(?:RSpec\.)?(?:fdescribe|fcontext)[ (]|fit\s*(?:\(?["']|\{|do\b))/,
+  },
+  'runtime.Breakpoint': { files: '**/*.go', pattern: /\bruntime\.Breakpoint\(\)/ },
+  'Debugger.Break': { files: '**/*.cs', pattern: /\bDebugger\.(?:Break|Launch)\(\)/ },
+  'debugger()': { files: '**/*.dart', pattern: /(?<![\w.$]|void\s+|bool\s+)(?:dev(?:eloper)?\.)?debugger\(/ },
+  _printChanges: { files: '**/*.swift', pattern: /\bSelf\._(?:print|log)Changes\(\)/ },
 };
 
 /** A line that is a comment as a whole: What is in it doesn't run. */
-const COMMENT = /^\s*(?:\/\/|\*(?:[\s*/]|$)|\{?\/\*|\{\{--|<!--|<%#)/;
+const COMMENT = /^\s*(?:\/\/|\*(?:[\s*/]|$)|\{?\/\*|\{\{--|<!--|<%#|-#)/;
 /** In these, such a line has a private name, or an attribute. */
 const NO_HASH = matcher(['*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,svelte,rs,go,cs,dart,swift,java,kt,c,h,cpp}']);
 
 /** @param {string} path @param {string} text */
-const isComment = (path, text) => COMMENT.test(text) || (/^\s*#(?!\[)/.test(text) && !NO_HASH(path));
+const isComment = (path, text) =>
+  COMMENT.test(text) ||
+  (/^\s*#(?!\[)/.test(text) && !NO_HASH(path)) ||
+  (/^\s*\/(?:\s|!)/.test(text) && path.endsWith('.slim'));
 
 /** @param {true | import('../types/index.js').DebugConfig} setting @param {Source} source @returns {Found[]} */
 function debug(setting, source) {

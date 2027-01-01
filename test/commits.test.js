@@ -838,7 +838,7 @@ test('characters that hide something stay out of code', () => {
   assert.equal(found('a.js', "const a = '\u202E'; // solo-allow"), '');
 });
 
-test('a leftover is one only in code', () => {
+test('leftovers of more languages and forms stay out of a commit', () => {
   config('{ debug: true }');
   const found = (/** @type {string} */ path, /** @type {string[]} */ lines) => {
     mkdirSync(join(dir, path, '..'), { recursive: true });
@@ -848,8 +848,83 @@ test('a leftover is one only in code', () => {
     git('rm', '-q', '-f', path);
     return [...output.matchAll(/ left in\s+\S+?:(\d+)/g)].map(([, line]) => Number(line));
   };
+  const only = [
+    "test.only.each([1])('a', f);",
+    "test.concurrent.only('a', f);",
+    "test.describe.serial.only('a', f);",
+    "it.only<Context>('a', f);",
+    'it.only.each`a`;',
+    "fit('a', () => {",
+    "fdescribe('a', f);",
+    "Deno.test.only('a', f);",
+    'await page.pause();',
+    "describe.runIf(x).only('a', f);",
+    'fdescribe(Service.name, () => {});',
+    'fit(title, async () => {',
+    "fit('a', ({ page }) => {",
+    "fit('a', fakeAsync(() => {",
+    "fit('a', (done: DoneFn) => {",
+    "fit('a', (): void => {",
+    "fit('a', done => {",
+    "fit('a', { timeout: 5 }, () => {",
+    "fit.each([1])('a', f);",
+    "test.fails.only('a', f);",
+  ];
+  const all = only.map((_, index) => index + 1);
+  assert.deepEqual(found('a.test.mts', only), all);
+  assert.deepEqual(found('__tests__/a.js', only), all);
+  assert.deepEqual(
+    found('a.test.js', [
+      'model.fit(data);',
+      "chart.fit('a');",
+      "const r = fit('a', b);",
+      "fit('a', b);",
+      'fit(a, (x) => x);',
+      'fit(a, () => 1);',
+      'fit(a,',
+      'player.pause();',
+    ]),
+    [],
+  );
+  assert.deepEqual(found('src/a.js', ["fit('a', () => {"]), []);
+
+  assert.deepEqual(
+    found('a.py', [
+      'breakpoint(header="x")',
+      'pudb.set_trace()',
+      'set_trace()',
+      'pu.db',
+      'def set_trace():',
+      'span.set_trace(id)',
+    ]),
+    [1, 2, 3, 4],
+  );
+  assert.deepEqual(
+    found('a.rb', ['debugger', 'binding.break', 'binding.b if x', 'binding.bar', 'debugger = 1', 'byebug # x']),
+    [1, 2, 3, 6],
+  );
+  assert.deepEqual(found('b.rb', ['require "byebug"; byebug', 'a && byebug']), [1, 2]);
+  assert.deepEqual(
+    found('a.html.erb', ['<% byebug %>', 'Use the', 'debugger', '<%- byebug -%>', '<%# binding.pry %>']),
+    [1, 4],
+  );
+  assert.deepEqual(found('a.haml', ['- byebug', '-# binding.pry', '- binding.pry']), [1, 3]);
+  assert.deepEqual(found('a.slim', ['- byebug', '/ binding.pry']), [1]);
   assert.deepEqual(found('a.jsx', ['{/* console.log(x) */}', 'Open the debugger', '#log() { console.log(1) }']), [3]);
   assert.deepEqual(found('a.js', ['debugger', 'if (a) debugger', 'if (a) debugger;', ' * console.log(a)']), [1, 2, 3]);
-  assert.deepEqual(found('a.html.erb', ['<%# binding.pry %>']), []);
-  assert.deepEqual(found('a.rs', ['*x = dbg!(y);', '// dbg!(y)']), [1]);
+  assert.deepEqual(
+    found('a_spec.rb', [
+      "fit 'a' do",
+      "it 'a' do",
+      'fdescribe User do',
+      'fit { is_expected.to be }',
+      'RSpec.fdescribe User do',
+    ]),
+    [1, 3, 4, 5],
+  );
+  assert.deepEqual(found('a.go', ['runtime.Breakpoint()', 'fmt.Println(a)']), [1]);
+  assert.deepEqual(found('a.cs', ['Debugger.Break();']), [1]);
+  assert.deepEqual(found('a.dart', ['debugger(when: x);', 'a.debugger();', 'developer.debugger();']), [1, 3]);
+  assert.deepEqual(found('a.swift', ['let _ = Self._printChanges()']), [1]);
+  assert.deepEqual(found('a.rs', ['dbg![a];', '*x = dbg!(y);', '// dbg!(y)']), [1, 2]);
 });

@@ -213,11 +213,15 @@ Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, suc
 | Files                               | Leftovers                                                                                                                                                 |
 | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | JavaScript, TypeScript, Vue, Svelte | `console.log` (and `debug`, `dir`, `table`, `trace`), `debugger`. In `.mjs` and `.cjs` files, `bin/` and `scripts/`, only `debugger`, since scripts print |
-| Tests in them                       | `.only`                                                                                                                                                   |
+| Tests in them                       | `.only` in all its forms, `fit` and `fdescribe`, and `page.pause()` and `cy.pause()`                                                                      |
 | PHP and Blade                       | `dd`, `dump` (and `var_dump`), `ray`                                                                                                                      |
 | Rust                                | `dbg!`                                                                                                                                                    |
-| Python                              | `breakpoint` (and `pdb.set_trace`)                                                                                                                        |
-| Ruby                                | `binding.pry` (and `binding.irb`, `byebug`)                                                                                                               |
+| Python                              | `breakpoint` (and `set_trace` of any debugger, `pu.db`, `debugpy.breakpoint`)                                                                             |
+| Ruby                                | `binding.pry` (and `binding.irb`, `binding.break`, `byebug`, `debugger`), and in specs `fit` and `fdescribe`                                              |
+| Go                                  | `runtime.Breakpoint()`                                                                                                                                    |
+| C#                                  | `Debugger.Break()` and `Debugger.Launch()`                                                                                                                |
+| Dart                                | `debugger()`                                                                                                                                              |
+| Swift                               | `Self._printChanges()` and `Self._logChanges()`                                                                                                           |
 
 ### Check your texts
 
