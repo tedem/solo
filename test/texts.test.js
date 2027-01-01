@@ -45,6 +45,12 @@ test('texts: What is always a mistake stops a commit, without a setting', () => 
   assert.doesNotMatch(solo('pre-commit').output, /Texts/, 'nothing is said without a text');
 });
 
+test('texts: a name that looks like a stage in Git is read', () => {
+  write('2: a.md', 'Take the the pen.\n');
+  git('add', '2: a.md');
+  assert.match(solo('pre-commit').output, /repeatedWords/);
+});
+
 test('texts: The basic checks find mistakes, and leave alone what may be right', () => {
   const wrong = {
     'Go to the the page.': 'repeatedWords',

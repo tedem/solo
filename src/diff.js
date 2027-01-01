@@ -236,7 +236,8 @@ export function staged() {
   return {
     diff,
     before: 'HEAD:',
-    after: ':',
+    // With its stage, so that a name such as `2:30.js` isn't read as one.
+    after: ':0:',
     merges: false,
     email: () => /<(.*)> \d+ [+-]\d+$/.exec(askGit('var', 'GIT_AUTHOR_IDENT'))?.[1] ?? '',
     paths: () => changedPaths(diff),

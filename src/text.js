@@ -419,7 +419,7 @@ function inGroups(paths) {
  * @param {string[]} [diff] For `git diff`; what is staged unless given.
  * @param {string} [from] What stands before a path to read it, such as `HEAD:`.
  */
-export function changedTexts(config, diff = ['--cached'], from = ':') {
+export function changedTexts(config, diff = ['--cached'], from = ':0:') {
   const paths = textPaths(config, changedPaths(diff));
 
   if (paths.length === 0) {
