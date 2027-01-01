@@ -231,8 +231,7 @@ export async function preCommit() {
   const { ran, found } = quickChecks(config);
 
   if (found.length > 0) {
-    print(row('bad', 'Quick checks', count(found.length, 'problem')));
-    print(`\n${found.map(({ text, hint, name }) => problem(text, hint, name)).join('\n')}\n`);
+    showFound(found);
     return 1;
   }
 
@@ -250,8 +249,20 @@ export async function preCommit() {
     return 1;
   }
 
-  if (staged && !(await runStaged(staged, showsAll(config)))) {
-    return 1;
+  if (staged) {
+    const before = askGit('write-tree');
+
+    if (!(await runStaged(staged, showsAll(config)))) {
+      return 1;
+    }
+
+    // What the commands wrote goes into the commit too.
+    const { found: since } = askGit('write-tree') === before ? { found: [] } : quickChecks(config);
+
+    if (since.length > 0) {
+      showFound(since);
+      return 1;
+    }
   }
 
   // After the commands, which may have corrected a text.
@@ -268,6 +279,12 @@ export async function preCommit() {
   }
 
   return 0;
+}
+
+/** Says what the quick checks found. @param {ReturnType<typeof quickChecks>['found']} found @param {number} [room] */
+function showFound(found, room) {
+  print(row('bad', 'Quick checks', count(found.length, 'problem'), room));
+  print(`\n${found.map(({ text, hint, name }) => problem(text, hint, name)).join('\n')}\n`);
 }
 
 /**
@@ -512,8 +529,7 @@ export async function check(args) {
 
   if (found.length > 0) {
     failed = true;
-    print(row('bad', 'Quick checks', count(found.length, 'problem'), room));
-    print(`\n${found.map(({ text, hint, name }) => problem(text, hint, name)).join('\n')}\n`);
+    showFound(found, room);
   } else if (ran > 0) {
     print(row('good', 'Quick checks', `${ran} passed`, room));
   }

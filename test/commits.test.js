@@ -535,6 +535,17 @@ test('a file that Git shows as binary is read for secrets and conflicts too', ()
   assert.equal(added(`\0\none \n`).status, 0, 'only these two checks read it');
 });
 
+test('what the commands for staged files write is checked too', () => {
+  config("{ commitMessage: false, secrets: true, staged: { '*.txt': 'node add.mjs' } }");
+  write('add.mjs', `import { writeFileSync } from 'node:fs';\nwriteFileSync('a.txt', 'ghp_' + 'a1B2'.repeat(9));\n`);
+  begin();
+  write('a.txt', 'one\n');
+  git('add', '-f', 'a.txt');
+  const { status, output } = solo('pre-commit');
+  assert.equal(status, 1);
+  assert.match(output, /✓ Staged files [\s\S]*✕ Quick checks [\s\S]*GitHub token in a\.txt:1/);
+});
+
 test('the bytes of a program are no secret and no conflict by chance', () => {
   config('{ commitMessage: false, secrets: true, conflicts: true }');
   begin();
