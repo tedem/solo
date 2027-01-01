@@ -258,3 +258,56 @@ test('the hook waits for all that Git writes to it', async () => {
   setTimeout(() => child.stdin.end(), 1500);
   assert.equal(await new Promise((resolve) => child.on('close', resolve)), 0);
 });
+
+test('commits are checked whatever ref takes them to the remote', () => {
+  const commit = (/** @type {string} */ message) => git('commit', '-q', '--no-verify', '--allow-empty', '-m', message);
+  config('{ commitMessage: false, history: { unsigned: false } }');
+  solo('init');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  commit('wip');
+  git('tag', 'nightly');
+  git('tag', '-a', 'v1.0.0', '-m', 'Release 1.0.0');
+
+  for (const ref of ['nightly', 'v1.0.0', 'HEAD:refs/for/main']) {
+    const { status, output } = git('push', 'origin', ref);
+    assert.notEqual(status, 0, ref);
+    assert.match(output, /isn't finished: "wip"/);
+  }
+
+  // One that was pushed in its time, whose branch is gone.
+  git('push', '-q', '--no-verify', 'origin', 'v1.0.0');
+  git('tag', '-d', 'nightly');
+  commit('feat: add page');
+  git('tag', 'v1.1.0');
+  assert.match(git('push', 'origin', 'v1.1.0').output, /✓ Git history  1 commit\n/);
+  // Those of notes have messages of Git's own.
+  git('notes', 'add', '-m', 'note');
+  assert.equal(git('push', 'origin', 'refs/notes/commits').status, 0);
+  const file = git('hash-object', '-w', 'package.json').output.trim();
+  git('tag', 'file', file);
+  assert.equal(git('push', 'origin', 'file').status, 0);
+});
+
+test('a tag counts as pushed only when the remote has it', () => {
+  const commit = (/** @type {string} */ message) => git('commit', '-q', '--no-verify', '--allow-empty', '-m', message);
+  config('{ commitMessage: false, history: { unsigned: false } }');
+  solo('init');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  git('switch', '-q', '-c', 'release/1.0.0');
+  commit('wip');
+  git('tag', 'v1.0.0');
+  commit('fix: add one');
+  git('tag', 'v1.0.1');
+  assert.match(
+    git('push', 'origin', 'v1.0.1').output,
+    /isn't finished: "wip"/,
+    'a tag that is only here hides nothing',
+  );
+
+  git('push', '-q', '--no-verify', 'origin', 'v1.0.0');
+  const { status, output } = git('push', 'origin', 'HEAD:refs/heads/hotfix/1.0.1');
+  assert.equal(status, 0, output);
+  assert.match(output, /✓ Git history  1 commit\n/, 'also for a branch that starts at a tag');
+});

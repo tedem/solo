@@ -31,22 +31,81 @@ const DEFAULTS = {
 export const historySettings = ({ history }) => ({ ...DEFAULTS, ...(typeof history === 'object' ? history : {}) });
 
 /**
- * The commits a push brings, oldest first: those no branch of a remote has. What is there already
- * stays as it is.
+ * The commits that branches and tags are on. One that isn't here is left out, and so is a tag on a file.
  *
- * @param {import('./push.js').Pushed[]} pushed
+ * @param {string[]} ids
  */
-export function newCommits(pushed) {
-  const heads = pushed.filter(({ id, ref }) => id !== '' && ref.startsWith('refs/heads/'));
-  const known = heads
-    .map(({ before }) => before)
-    .filter((before) => before && askGit('cat-file', '-t', before) === 'commit');
-
-  return heads.length === 0
+const commitsAt = (ids) =>
+  ids.length === 0
     ? []
-    : git(['rev-list', '--reverse', '--topo-order', ...heads.map(({ id }) => id), '--not', '--remotes', ...known])
+    : git(['cat-file', '--batch-check=%(objectname)'], ids.map((id) => `${id}^{commit}\n`).join(''))
+        .split('\n')
+        .filter((line) => /^[0-9a-f]+$/.test(line));
+
+/** @param {string[]} heads @param {string[]} known Commits that are there, with all before them. Oldest first. */
+const commitsSince = (heads, known) =>
+  heads.length === 0
+    ? []
+    : // By standard input, for there may be thousands of tags.
+      git(
+        ['rev-list', '--reverse', '--topo-order', '--stdin', '--not', '--remotes'],
+        `${[...heads, ...known.map((id) => `^${id}`)].join('\n')}\n`,
+      )
         .split('\n')
         .filter(Boolean);
+
+/**
+ * The commits a push brings, oldest first: those the remote doesn't have, whether a branch, a tag, or another ref takes
+ * them there. What is there already stays as it is.
+ *
+ * @param {import('./push.js').Pushed[]} pushed @param {string} [remote] Its name or address.
+ */
+export function newCommits(pushed, remote) {
+  // Notes are commits of Git's own.
+  const refs = pushed.filter(({ id, ref }) => id !== '' && !ref.startsWith('refs/notes/'));
+  const heads = commitsAt(refs.map(({ id }) => id));
+  const known = commitsAt(refs.map(({ before }) => before).filter(Boolean));
+  const commits = commitsSince(heads, known);
+
+  if (commits.length === 0) {
+    return [];
+  }
+
+  // A tag may be there whose branch is gone.
+  const there = new Set(commits);
+  const names = refs.map(({ ref }) => ref);
+  const tagged = (/** @type {string[]} */ ...args) =>
+    git(['for-each-ref', 'refs/tags', '--format=%(refname) %(objectname) %(*objectname)', ...args])
+      .split('\n')
+      .map((line) => line.split(' '))
+      .filter(([name]) => name && !names.includes(name))
+      .map(([, id, commit]) => commit || id);
+  const inside = tagged().filter((commit) => there.has(commit));
+
+  return inside.length === 0 && tagged(`--contains=${commits[0]}`).length === 0
+    ? commits
+    : commitsSince(heads, [...known, ...(tagsOf(remote) ?? inside.filter((commit) => !heads.includes(commit)))]);
+}
+
+/**
+ * The commits of the tags a remote has, or nothing when it doesn't answer. Asked only when it makes a difference, since
+ * a tag here may never have been pushed.
+ *
+ * @param {string} [remote]
+ */
+function tagsOf(remote) {
+  try {
+    return remote
+      ? commitsAt(
+          git(['ls-remote', '--tags', '--refs', '--', remote])
+            .split('\n')
+            .filter(Boolean)
+            .map((line) => line.split('\t')[0]),
+        )
+      : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

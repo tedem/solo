@@ -407,7 +407,7 @@ export async function prePush(args) {
   // A push that only deletes brings nothing they could look at.
   const deletes = pushed.length > 0 && pushed.every(({ id }) => id === '');
   const commands = deletes ? [] : commandsFor(config.prePush, () => pushedFiles(pushed));
-  const fresh = config.history ? newCommits(pushed) : [];
+  const fresh = config.history ? newCommits(pushed, args[1] ?? args[0]) : [];
   const open = config.history ? openBranches(historySettings(config), pushed) : [];
   const room = roomFor([
     ...(tags.length > 0 ? ['Tags'] : []),

@@ -290,7 +290,7 @@ branch: {
 
 ### Push a clean history
 
-With `history: true`, a push is checked before it leaves. Only commits no remote has are looked at, so what is pushed already stays as it is.
+With `history: true`, a push is checked before it leaves. Only commits no remote has are looked at, so what is pushed already stays as it is. It makes no difference whether a branch, a tag, or another ref takes them there.
 
 | Setting      | Finds                                                                                          | Unless set |
 | ------------ | ---------------------------------------------------------------------------------------------- | ---------- |
