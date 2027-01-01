@@ -837,3 +837,19 @@ test('characters that hide something stay out of code', () => {
   );
   assert.equal(found('a.js', "const a = '\u202E'; // solo-allow"), '');
 });
+
+test('a leftover is one only in code', () => {
+  config('{ debug: true }');
+  const found = (/** @type {string} */ path, /** @type {string[]} */ lines) => {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
+    write(path, `${lines.join('\n')}\n`);
+    git('add', path);
+    const { output } = solo('pre-commit');
+    git('rm', '-q', '-f', path);
+    return [...output.matchAll(/ left in\s+\S+?:(\d+)/g)].map(([, line]) => Number(line));
+  };
+  assert.deepEqual(found('a.jsx', ['{/* console.log(x) */}', 'Open the debugger', '#log() { console.log(1) }']), [3]);
+  assert.deepEqual(found('a.js', ['debugger', 'if (a) debugger', 'if (a) debugger;', ' * console.log(a)']), [1, 2, 3]);
+  assert.deepEqual(found('a.html.erb', ['<%# binding.pry %>']), []);
+  assert.deepEqual(found('a.rs', ['*x = dbg!(y);', '// dbg!(y)']), [1]);
+});

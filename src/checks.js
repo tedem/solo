@@ -842,7 +842,7 @@ export const LEFTOVERS = {
     except: ['*.{mjs,cjs,mts,cts}', '**/{bin,scripts}/**'],
     pattern: /\bconsole\.(?:log|debug|dir|table|trace)\(/,
   },
-  debugger: { files: SCRIPTS, pattern: /(?:^|[;{)\s])debugger\s*(?:;|$)/ },
+  debugger: { files: SCRIPTS, pattern: /(?:^|[;{)\s])debugger\s*;|(?:^|[;{)]|\belse\b)\s*debugger\s*$/ },
   '.only': {
     files: '**/*.{test,spec,cy}.{js,jsx,ts,tsx,mjs,cjs}',
     pattern: /\b(?:it|test|describe|context|suite)\.only\(/,
@@ -856,7 +856,12 @@ export const LEFTOVERS = {
 };
 
 /** A line that is a comment as a whole: What is in it doesn't run. */
-const COMMENT = /^\s*(?:\/\/|#(?!\[)|\*|\/\*|\{\{--|<!--)/;
+const COMMENT = /^\s*(?:\/\/|\*(?:[\s*/]|$)|\{?\/\*|\{\{--|<!--|<%#)/;
+/** In these, such a line has a private name, or an attribute. */
+const NO_HASH = matcher(['*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,svelte,rs,go,cs,dart,swift,java,kt,c,h,cpp}']);
+
+/** @param {string} path @param {string} text */
+const isComment = (path, text) => COMMENT.test(text) || (/^\s*#(?!\[)/.test(text) && !NO_HASH(path));
 
 /** @param {true | import('../types/index.js').DebugConfig} setting @param {Source} source @returns {Found[]} */
 function debug(setting, source) {
@@ -879,7 +884,7 @@ function debug(setting, source) {
     const kind =
       !ignored(path) &&
       !text.includes(ALLOW) &&
-      !COMMENT.test(text) &&
+      !isComment(path, text) &&
       kinds.find(({ pattern, fits }) => fits(path) && text.search(pattern) !== -1);
 
     return kind
