@@ -14,7 +14,7 @@ npm install
 
 - **pre-commit:** runs the quick checks: secrets, conflict markers, debug leftovers, tasks without an issue, whitespace, file names, large files, the author's address, the lock file, and the name of the branch. Then it formats the staged files and runs the linter on them with `vp check --fix`, and looks for mistakes in the texts.
 - **commit-msg:** checks the message.
-- **pre-push:** stops a push that rewrites `main`, looks for secrets, conflict markers, made-up addresses, merges, unfinished or unsigned commits, and refused messages, checks the name, the message, and the signature of a version tag, then runs the formatting and lint check, the type check, and the tests. A command that passed for a commit doesn't run again for it. Skip once with `git push --no-verify`.
+- **pre-push:** stops a push that rewrites `main` or makes a branch with a wrong name, looks for secrets, conflict markers, made-up addresses, merges, unfinished or unsigned commits, and refused messages, checks the name, the message, and the signature of a version tag, then runs the formatting and lint check, the type check, and the tests. A command that passed for a commit doesn't run again for it. Skip once with `git push --no-verify`.
 
 `npm install` writes the hooks to `.solo/_/`, which isn't in the repository.
 

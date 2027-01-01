@@ -274,6 +274,8 @@ With `branch: true`, a branch is `main`, `master`, or one of these:
 | `release/` or `hotfix/`, and the version without a `v` | `release/1.4.0`, `hotfix/1.4.1` |
 | What a tool or GitHub names by itself                  | `dependabot/npm_and_yarn/vite`  |
 
+A push that makes a branch is held to the same names, except those in `ignore` of [`history`](#push-a-clean-history), such as `backup/**`.
+
 These settings change it:
 
 ```js

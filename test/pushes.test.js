@@ -332,6 +332,19 @@ test('commits are checked whatever ref takes them to the remote', () => {
   assert.equal(git('push', 'origin', 'file').status, 0);
 });
 
+test('a push makes no branch with a name that is refused', () => {
+  config('{ commitMessage: false, branch: true }');
+  solo('init');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  const refused = git('push', 'origin', 'HEAD:refs/heads/Bad_Name');
+  assert.notEqual(refused.status, 0);
+  assert.match(refused.output, /✕ Branch name  1 problem\n\n    ✕ the branch is named "Bad_Name" branch/);
+  assert.equal(git('push', 'origin', 'HEAD:refs/heads/feat/two', 'HEAD:refs/heads/backup/Old').status, 0);
+  git('push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/Bad_Name');
+  assert.equal(git('push', 'origin', ':refs/heads/Bad_Name').status, 0, 'it may be deleted');
+});
+
 test('a tag counts as pushed only when the remote has it', () => {
   const commit = (/** @type {string} */ message) => git('commit', '-q', '--no-verify', '--allow-empty', '-m', message);
   config('{ commitMessage: false, history: { unsigned: false } }');
@@ -353,4 +366,14 @@ test('a tag counts as pushed only when the remote has it', () => {
   const { status, output } = git('push', 'origin', 'HEAD:refs/heads/hotfix/1.0.1');
   assert.equal(status, 0, output);
   assert.match(output, /✓ Git history  1 commit\n/, 'also for a branch that starts at a tag');
+});
+
+test('a branch that a remote has may be copied to another', () => {
+  config('{ commitMessage: false, branch: true }');
+  solo('init');
+  withRemote();
+  git('push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/Old_Name');
+  git('init', '-q', '--bare', 'node_modules/mirror.git');
+  git('remote', 'add', 'mirror', 'node_modules/mirror.git');
+  assert.equal(git('push', 'mirror', 'origin/Old_Name:refs/heads/Old_Name').status, 0);
 });

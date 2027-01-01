@@ -5,7 +5,8 @@ import { availableParallelism } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { text as readAll } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
-import { checksOfCommits, OF_PUSH, quickChecks } from './checks.js';
+import picomatch from 'picomatch';
+import { branchName, checksOfCommits, OF_PUSH, quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
 import { sourcesOf } from './diff.js';
@@ -400,7 +401,7 @@ export async function prePush(args) {
     config.tags ||
     config.protect ||
     config.history ||
-    (args.length > 0 && (config.prePush || looks)) ||
+    (args.length > 0 && (config.prePush || config.branch || looks)) ||
     [config.prePush].flat().some((entry) => typeof entry === 'object');
   // Read as it comes: Git may still be writing, and a read in one go would fail then.
   const pushed = readPushed(reads && !process.stdin.isTTY ? await readAll(process.stdin) : '');
@@ -409,6 +410,7 @@ export async function prePush(args) {
   // A push that only deletes brings nothing they could look at.
   const deletes = pushed.length > 0 && pushed.every(({ id }) => id === '');
   const commands = deletes ? [] : commandsFor(config.prePush, () => pushedFiles(pushed));
+  const names = wrongNames(config, pushed);
   const fresh = config.history || looks ? newCommits(pushed, args[1] ?? args[0]) : [];
   const quick = checksOfCommits(config, looks ? sourcesOf(fresh) : [], OF_PUSH);
   const open = config.history ? openBranches(historySettings(config), pushed) : [];
@@ -416,12 +418,14 @@ export async function prePush(args) {
     ...(tags.length > 0 ? ['Tags'] : []),
     ...(refused.length > 0 ? ['Protected branch'] : []),
     ...(quick.ran > 0 ? ['Quick checks'] : []),
+    ...(names.length > 0 ? ['Branch name'] : []),
     ...(config.history && fresh.length + open.length > 0 ? ['Git history'] : []),
     ...commands.map(({ title }) => title),
   ]);
 
   for (const { title, name, problems } of [
     { title: 'Protected branch', name: 'protect', problems: refused },
+    { title: 'Branch name', name: 'branch', problems: names },
     { title: 'Tags', name: 'tags', problems: found },
   ]) {
     if (problems.length > 0) {
@@ -463,6 +467,27 @@ export async function prePush(args) {
   }
 
   return code;
+}
+
+/**
+ * What is wrong with the names of the branches a push makes. One that a remote has is there already, and may be copied
+ * to another.
+ *
+ * @param {import('../types/index.js').SoloConfig} config @param {import('./push.js').Pushed[]} pushed
+ */
+function wrongNames(config, pushed) {
+  const { branch } = config;
+  const { ignore } = historySettings(config);
+  const there = branch ? askGit('for-each-ref', 'refs/remotes', '--format=%(refname:lstrip=3)').split('\n') : [];
+
+  return !branch
+    ? []
+    : pushed
+        .filter(({ id, before, ref }) => id !== '' && before === '' && ref.startsWith('refs/heads/'))
+        .map(({ ref }) => ref.slice('refs/heads/'.length))
+        .filter((name) => !there.includes(name) && !picomatch.isMatch(name, ignore))
+        .flatMap((name) => branchName(branch, name))
+        .map(({ text, hint = '' }) => ({ text, hint }));
 }
 
 /** @param {{ text: string }[]} found @param {string[]} commits Oldest first. */

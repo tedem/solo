@@ -430,10 +430,12 @@ function currentBranch() {
 }
 
 /** @param {true | import('../types/index.js').BranchConfig} setting @returns {Found[]} */
-function branch(setting) {
+const branch = (setting) => branchName(setting, currentBranch());
+
+/** @param {true | import('../types/index.js').BranchConfig} setting @param {string} name @returns {Found[]} */
+export function branchName(setting, name) {
   const { allow = BRANCHES, add = [], words, forks = true } = settings(setting);
 
-  const name = currentBranch();
   const isOne = (/** @type {(string | RegExp)[]} */ patterns) =>
     patterns.some((pattern) =>
       pattern instanceof RegExp ? name.search(pattern) !== -1 : picomatch.isMatch(name, pattern),
