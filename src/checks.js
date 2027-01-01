@@ -177,6 +177,25 @@ export const SECRETS = {
   'password or key': hasNamed,
 };
 
+/** What stands for a token in an example: one sign over and over, or "your-token". */
+const NO_TOKEN = /(.)\1{5}|(?<![A-Za-z\d])(?:your|Your|YOUR)/;
+
+/** Solo's own forms, each to look for more than once in a line. @type {Map<unknown, RegExp>} */
+const EVERY = new Map(
+  Object.values(SECRETS).flatMap((kind) => (kind instanceof RegExp ? [[kind, new RegExp(kind, 'g')]] : [])),
+);
+
+/** Whether a line has a secret of a kind. @param {RegExp | ((text: string) => boolean)} kind @param {string} text */
+function holds(kind, text) {
+  if (typeof kind === 'function') {
+    return kind(text);
+  }
+
+  const every = EVERY.get(kind);
+
+  return every ? [...text.matchAll(every)].some(([token]) => !NO_TOKEN.test(token)) : text.search(kind) !== -1;
+}
+
 /** What follows the head of a real key. A program that reads keys has the head alone in it. */
 const KEY_ON_LINE = /PRIVATE KEY(?: BLOCK)?-----(?:\\[nr]|\s)*[A-Za-z0-9+/=]{40}/;
 const KEY_BELOW = /^(?:Proc-Type: |Version: |Comment: |[A-Za-z0-9+/=]{40,}\r?$)/;
@@ -212,9 +231,7 @@ function secrets(setting, source) {
       !paths.includes(path) &&
       !ignored(path) &&
       !text.includes(ALLOW) &&
-      (plain ? kinds : certain).find(
-        ([, pattern]) => pattern && (typeof pattern === 'function' ? pattern(text) : text.search(pattern) !== -1),
-      );
+      (plain ? kinds : certain).find(([, pattern]) => pattern && holds(pattern, text));
 
     const below = lines[index + 1];
 

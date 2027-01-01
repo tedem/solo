@@ -587,6 +587,13 @@ test('a file shown as binary is read whatever its name and the folder of Solo', 
   assert.match(solo('pre-commit').output, /GitHub token in na.+ve\.bin:2/);
 });
 
+test('a token that stands for one in an example passes', () => {
+  config('{ secrets: true }');
+  write('b.js', `${[`AKIA${'A'.repeat(16)}`, `ghp_${'x'.repeat(36)}`].join('\n')}\n`);
+  git('add', 'b.js');
+  assert.match(solo('pre-commit').output, /1 passed/);
+});
+
 test('a password is found in more places, and what is public is none', () => {
   config('{ secrets: true }');
   const random = ['Kx9vQ2', 'mLp7Rt'].join('');
