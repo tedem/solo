@@ -46,6 +46,7 @@ src/
   commitlint.config.js     `commitMessage` in commitlint's own terms, with the styles
   message-report.js        What commitlint found, in Solo's words, and how to solve it
   checks.js                The quick checks before a commit
+  diff.js                  What commits and the index bring: their paths and added lines
   text.js                  Which texts are checked, and what is said of them
   text-checks.js           The checks of texts, by name: patterns of its own, and the rules of radar's preset
   textlint.js              Runs textlint with these checks, or with a project's own config

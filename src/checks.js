@@ -2,13 +2,14 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, isAbsolute, relative } from 'node:path';
 import picomatch from 'picomatch';
+import { staged } from './diff.js';
 import { askGit, git } from './git.js';
 
 /**
  * @typedef {import('../types/index.js').SoloConfig} SoloConfig
  * @typedef {{ text: string, hint?: string }} Found
- * @typedef {{ path: string, line: number, text: string, open?: boolean, link?: boolean }} AddedLine `open`: The file ends here, without a newline. `link`: It is where a symbolic link points to.
- * @typedef {{ diff: string[], before: string, after: string, commit?: string, lines: () => AddedLine[] }} Source What is checked: arguments for `git diff`, and what stands before a path on each side.
+ * @typedef {import('./diff.js').AddedLine} AddedLine
+ * @typedef {import('./diff.js').Source} Source
  */
 
 /** A test of whether a path matches one of the globs; one without a slash fits a name in any folder. @param {string[]} [globs] */
@@ -20,87 +21,6 @@ export const matcher = (globs = []) => {
 
 /** The settings of a check that may be only `true`. @template T @param {true | T} setting @returns {Partial<T>} */
 const settings = (setting) => (setting === true ? {} : setting);
-
-/** Files that are added or changed. @param {Pick<Source, 'diff'>} source */
-export const changedPaths = ({ diff }) =>
-  git(['diff', ...diff, '--name-only', '--no-renames', '--diff-filter=ACMT', '-z'])
-    .split('\0')
-    .filter(Boolean);
-
-/** What Git writes for a character in a quoted path. @type {Record<string, string>} */
-const ESCAPES = { a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' };
-
-/** A path as Git prints it in a diff, in quotes when there is a character in it that needs them. @param {string} name */
-const unquoted = (name) =>
-  name.startsWith('"')
-    ? name
-        .slice(1, -1)
-        .replace(/\\(?:([0-7]{3})|(.))/g, (_, octal, sign) =>
-          octal ? String.fromCharCode(Number.parseInt(octal, 8)) : (ESCAPES[sign] ?? sign),
-        )
-    : name;
-
-/** The lines the commit adds. Counts the lines of each part, so that no added line is taken for a header. */
-export function addedLines(/** @type {string[]} */ args) {
-  const diff = git([
-    '-c',
-    'core.quotePath=false',
-    'diff',
-    '--unified=0',
-    // Someone's own config may ask for lines between two parts, or for what changed inside a submodule.
-    '--inter-hunk-context=0',
-    '--submodule=short',
-    '--no-color',
-    '--no-ext-diff',
-    '--no-renames',
-    '--diff-filter=ACMT',
-    '--src-prefix=a/',
-    '--dst-prefix=b/',
-    ...args,
-  ]);
-  /** @type {AddedLine[]} */
-  const added = [];
-  let path = '';
-  let line = 0;
-  let removed = 0;
-  let left = 0;
-  let last = '';
-  let link = false;
-
-  for (const text of diff.split('\n')) {
-    if (removed > 0 && text.startsWith('-')) {
-      removed -= 1;
-    } else if (left > 0 && text.startsWith('+')) {
-      added.push({ path, line, text: text.slice(1), ...(link ? { link } : {}) });
-      line += 1;
-      left -= 1;
-    } else if (removed > 0 && left > 0 && text.startsWith(' ')) {
-      line += 1;
-      removed -= 1;
-      left -= 1;
-    } else if (text.startsWith('\\ ') && added.length > 0 && left === 0 && last === '+') {
-      added[added.length - 1].open = true;
-    } else if (text.startsWith('diff --git ')) {
-      link = false;
-    } else if (/^(?:new file mode|index \S+) 120000$/.test(text)) {
-      link = true;
-    } else if (text.startsWith('+++ ')) {
-      path = unquoted(text.slice(4).replace(/\t$/, '')).slice(2);
-    } else {
-      const part = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
-
-      if (part) {
-        removed = Number(part[1] ?? 1);
-        line = Number(part[2]);
-        left = Number(part[3] ?? 1);
-      }
-    }
-
-    last = text.charAt(0);
-  }
-
-  return added;
-}
 
 /** Files that hold secrets, whatever is in them. */
 const SECRET_FILES = [
@@ -207,7 +127,7 @@ function secrets(setting, source) {
   const ignored = matcher(ignore);
   const secretFile = matcher([...SECRET_FILES, ...files]);
   const fine = matcher(SECRET_FILES_FINE);
-  const paths = changedPaths(source).filter((path) => secretFile(path) && !fine(path) && !ignored(path));
+  const paths = source.paths().filter((path) => secretFile(path) && !fine(path) && !ignored(path));
   const kinds = Object.entries({ ...SECRETS, ...patterns });
   /** @type {Found[]} */
   const found = paths.map((path) => ({
@@ -353,7 +273,7 @@ function managerOf(name) {
 /** @param {true | import('../types/index.js').IgnoreConfig} setting @param {Source} source @returns {Found[]} */
 function lockfile(setting, source) {
   const ignored = matcher(settings(setting).ignore);
-  const changed = changedPaths(source);
+  const changed = source.paths();
   /** @type {Found[]} */
   const found = [];
 
@@ -643,7 +563,7 @@ function whitespace(setting, source) {
 /** @param {true | import('../types/index.js').IgnoreConfig} setting @param {Source} source @returns {Found[]} */
 function fileNames(setting, source) {
   const ignored = matcher(settings(setting).ignore);
-  const changed = changedPaths(source).filter((path) => !ignored(path));
+  const changed = source.paths().filter((path) => !ignored(path));
 
   if (changed.length === 0) {
     return [];
@@ -710,9 +630,7 @@ const MADE_UP = /^$|@(?:localhost|[^@.]*|.*\.(?:local|localdomain|lan|home|inter
 /** @param {true | import('../types/index.js').AuthorConfig} setting @param {Source} source @returns {Found[]} */
 function author(setting, source) {
   const { emails } = settings(setting);
-  const email = source.commit
-    ? git(['show', '-s', '--format=%ae', source.commit]).trim()
-    : (/<(.*)> \d+ [+-]\d+$/.exec(askGit('var', 'GIT_AUTHOR_IDENT'))?.[1] ?? '');
+  const email = source.email();
   const fits = emails
     ? emails.some((allowed) =>
         allowed instanceof RegExp ? email.search(allowed) !== -1 : picomatch.isMatch(email, allowed, { nocase: true }),
@@ -736,33 +654,34 @@ function author(setting, source) {
 const CHECKS = { secrets, conflicts, debug, todos, whitespace, fileNames, fileSize, lockfile, author, branch };
 
 /**
- * Runs the checks the config turns on, for the staged files or for one commit.
+ * Runs the checks the config turns on, for what is staged or for a commit.
  *
- * @param {SoloConfig} config @param {string} [commit]
+ * @param {SoloConfig} config @param {Source} [source]
  * @returns {{ ran: number, found: (Found & { name: string })[] }}
  */
-export function quickChecks(config, commit) {
+export function quickChecks(config, source = staged()) {
   const on = Object.entries(CHECKS).filter(([name]) => config[/** @type {keyof SoloConfig} */ (name)]);
-  // A first commit has the empty tree before it.
-  const parent =
-    commit &&
-    (askGit('rev-parse', '--verify', '--quiet', `${commit}^`) ||
-      git(['hash-object', '-t', 'tree', '--stdin'], '').trim());
-  const diff = commit && parent ? [parent, commit] : ['--cached'];
-  /** @type {AddedLine[] | undefined} */
-  let lines;
-  const source = {
-    diff,
-    before: `${parent || 'HEAD'}:`,
-    after: `${commit ?? ''}:`,
-    commit,
-    lines: () => (lines ??= addedLines(diff)),
-  };
 
   return {
     ran: on.length,
     found: on.flatMap(([name, check]) =>
       check(config[/** @type {keyof SoloConfig} */ (name)], source).map((found) => ({ ...found, name })),
+    ),
+  };
+}
+
+/**
+ * The same for commits already made, each with its name behind what is found in it.
+ *
+ * @param {SoloConfig} config @param {Source[]} sources
+ */
+export function checksOfCommits(config, sources) {
+  const all = sources.map((source) => ({ ...quickChecks(config, source), commit: source.commit?.slice(0, 7) }));
+
+  return {
+    ran: Math.max(0, ...all.map(({ ran }) => ran)),
+    found: all.flatMap(({ found, commit }) =>
+      found.map((one) => ({ ...one, text: `${one.text}, in commit ${commit}` })),
     ),
   };
 }

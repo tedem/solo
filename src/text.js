@@ -2,7 +2,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import picomatch from 'picomatch';
-import { addedLines, ALLOW, changedPaths, matcher } from './checks.js';
+import { ALLOW, matcher } from './checks.js';
+import { addedLines, changedPaths } from './diff.js';
 import { askGit, gitBytes } from './git.js';
 
 /**
@@ -403,7 +404,7 @@ function inGroups(paths) {
  * @param {string} [from] What stands before a path to read it, such as `HEAD:`.
  */
 export function changedTexts(config, diff = ['--cached'], from = ':') {
-  const paths = textPaths(config, changedPaths({ diff }));
+  const paths = textPaths(config, changedPaths(diff));
 
   if (paths.length === 0) {
     return [];

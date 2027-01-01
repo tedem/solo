@@ -5,9 +5,10 @@ import { availableParallelism } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { text as readAll } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
-import { quickChecks } from './checks.js';
+import { checksOfCommits, quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
+import { sourcesOf } from './diff.js';
 import { askGit, envOfCommands, git } from './git.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
@@ -504,14 +505,9 @@ export async function check(args) {
   }
 
   const ofBranch = quickChecks({ branch: config.branch });
-  const ofCommits = commits.map((commit) => ({ commit, ...quickChecks({ ...config, branch: false }, commit) }));
-  const ran = ofBranch.ran + (ofCommits[0]?.ran ?? 0);
-  const found = [
-    ...ofBranch.found,
-    ...ofCommits.flatMap(({ commit, found }) =>
-      found.map((one) => ({ ...one, text: `${one.text}, in commit ${commit.slice(0, 7)}` })),
-    ),
-  ];
+  const ofCommits = checksOfCommits({ ...config, branch: false }, sourcesOf(commits));
+  const ran = ofBranch.ran + ofCommits.ran;
+  const found = [...ofBranch.found, ...ofCommits.found];
 
   if (found.length > 0) {
     failed = true;
