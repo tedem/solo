@@ -105,6 +105,27 @@ export function askGit(...args) {
 export const parentsOf = (commit) => askGit('rev-list', '--parents', '--max-count=1', commit).split(' ').slice(1);
 
 /**
+ * How a rebase begins that changes a commit and keeps the merges above it.
+ *
+ * @param {string} commit @param {string[]} tips The last commits that may be above it. `--branches` stands for all here.
+ * @returns {{ keep: string, base: string, merges: boolean }} `merges`: Some are above it, and are made again without
+ *   what a person changed in them.
+ */
+export function rebaseFrom(commit, ...tips) {
+  const parents = parentsOf(commit);
+  const merges = askGit('rev-list', '--merges', '--max-count=1', '--ancestry-path', `^${commit}`, ...tips) !== '';
+
+  return {
+    keep: merges || parents.length > 1 ? '--rebase-merges ' : '',
+    base: parents.length > 0 ? `${commit}~1` : '--root',
+    merges,
+  };
+}
+
+/** Said with such a rebase. */
+export const ADD_AGAIN = 'What was changed only in a merge has to be added again';
+
+/**
  * Whether the commit being made takes the place of the last one. Git doesn't tell a hook about `--amend`, but it passes
  * on the date of the commit it amends.
  */

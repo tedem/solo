@@ -439,3 +439,168 @@ test('a branch that a remote has may be copied to another', () => {
   git('remote', 'add', 'mirror', 'node_modules/mirror.git');
   assert.equal(git('push', 'mirror', 'origin/Old_Name:refs/heads/Old_Name').status, 0);
 });
+
+test('the way to correct a commit keeps the merges', () => {
+  const commit = (/** @type {string} */ message) => {
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '--allow-empty', '-m', message);
+    return git('rev-parse', '--short=7', 'HEAD').output.trim();
+  };
+  const merge = (/** @type {string} */ text) => {
+    git('switch', '-q', '-c', 'feat/side', 'HEAD~1');
+    commit('feat: add side');
+    git('switch', '-q', 'main');
+    git('merge', '-q', '--no-ff', '--no-commit', 'feat/side');
+    git('branch', '-D', 'feat/side');
+    write('merged.txt', text);
+    return commit("Merge branch 'feat/side'");
+  };
+  config('{ commitMessage: false, secrets: true, text: false }');
+  solo('init');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  commit('feat: add one');
+  const merged = merge(`${TOKEN}\n`);
+  const last = git('push').output;
+  assert.match(last, /git commit --amend/, 'the last commit');
+  assert.doesNotMatch(last, /git rebase/);
+
+  commit('feat: add two');
+  const below = git('push').output;
+  assert.match(below, new RegExp(`"break"[\\s\\S]*git rebase -i --rebase-merges ${merged}\n`));
+  git('switch', '-q', '-c', 'feat/other', 'origin/main');
+  assert.match(git('push', 'origin', 'main').output, /git switch[\s\S]*git rebase/, 'on another branch');
+
+  git('switch', '-q', 'main');
+  git('reset', '-q', '--hard', 'origin/main');
+  write('a.txt', `${TOKEN}\n`);
+  const first = commit('feat: add a');
+  merge('one\n');
+  assert.match(git('push').output, new RegExp(`git rebase -i --rebase-merges ${first}~1`), 'before a merge');
+});
+
+test('the way to correct a commit loses nothing unsaid', () => {
+  const commit = (/** @type {string} */ message, /** @type {string[]} */ ...more) => {
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '--allow-empty', '-m', message, ...more);
+    return git('rev-parse', '--short=7', 'HEAD').output.trim();
+  };
+  const merge = (/** @type {string} */ path, /** @type {string} */ text) => {
+    git('switch', '-q', '-c', 'feat/side', 'HEAD~1');
+    commit(`feat: add side of ${path}`);
+    git('switch', '-q', 'main');
+    git('merge', '-q', '--no-ff', '--no-commit', 'feat/side');
+    git('branch', '-D', 'feat/side');
+    write(path, text);
+    return commit("Merge branch 'feat/side'");
+  };
+  const again = /changed only in a\s+merge has to be\s+added again/;
+  config('{ commitMessage: false, secrets: true, author: true, text: false, history: { merges: false } }');
+  solo('init');
+  withRemote();
+  git('push', '-u', '--no-verify', 'origin', 'main');
+  const restart = () => git('reset', '-q', '--hard', 'origin/main');
+
+  commit('feat: add one');
+  const merged = merge('a.txt', `${TOKEN}\n`);
+  commit('feat: add two');
+  merge('b.txt', 'one\n');
+  const { output } = git('push');
+  assert.match(output, again, 'a merge above the one to correct');
+  assert.match(output, new RegExp(`git rebase -i --rebase-merges ${merged}\n`));
+
+  restart();
+  const unfinished = commit('wip');
+  merge('c.txt', 'one\n');
+  const history = git('push').output;
+  assert.match(history, again);
+  assert.match(history, new RegExp(`git rebase -i --rebase-merges ${unfinished}~1`));
+  assert.match(history, new RegExp(`git rebase --rebase-merges --exec "[^"]+"\\s+${unfinished}~1`));
+
+  // The commit keeps its author, and a tag its commit.
+  restart();
+  commit('feat: add three', '--author=Test <me@computer.local>');
+  git('tag', 'v1');
+  const tagged = git('push', 'origin', 'v1').output;
+  assert.match(tagged, /git commit --amend --reset-author\n/);
+  assert.match(tagged, /git tag -d v1\n/);
+  git('switch', '-q', '--detach');
+  commit('feat: add four');
+  commit('feat: add five', '--author=Test <me@computer.local>');
+  git('tag', 'v2');
+  git('switch', '-q', '-c', 'feat/other', 'origin/main');
+  git('branch', '-D', 'main');
+  assert.match(
+    git('push', 'origin', 'v2').output,
+    /No branch has[\s\S]* v2\.\s+Make one with "git switch -c <name>\s+v2"/,
+  );
+});
+
+test('the way to correct commits takes none from a tag or from its author', () => {
+  const commit = (/** @type {string} */ name, /** @type {string} */ text, /** @type {string[]} */ ...more) => {
+    write(name, `${text}\n`);
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '-m', `feat: add ${name}`, ...more);
+    return git('rev-parse', '--short=7', 'HEAD').output.trim();
+  };
+  config('{ commitMessage: false, secrets: true, author: true, text: false }');
+  solo('init');
+  withRemote();
+  git('push', '-u', '--no-verify', 'origin', 'main');
+
+  // The last tag holds all of them, and one beside it isn't made again with them.
+  git('switch', '-q', '--detach');
+  const first = commit('a.txt', TOKEN);
+  git('tag', 'v1');
+  git('switch', '-q', '--detach');
+  commit('b.txt', 'one');
+  git('tag', 'v3', '-m', 'v3');
+  git('switch', '-q', '--detach', 'v1');
+  commit('c.txt', 'two');
+  git('tag', 'v2');
+  git('switch', '-q', 'main');
+  const { output } = git('push', 'origin', 'v1', 'v3', 'refs/tags/v2:refs/tags/other');
+  const [, top] = /git switch -c <name>\s+(v\d)"/.exec(output) ?? [];
+  assert.ok(top === 'v2' || top === 'v3', output);
+  assert.match(output, new RegExp(`git rebase -i ${first}~1\n[\\s\\S]*git tag -d (?:v1 ${top}|${top} v1)\n`));
+
+  // One commit is on this branch, and the next only in the tag.
+  const last = commit('d.txt', TOKEN);
+  git('switch', '-q', '--detach');
+  commit('e.txt', 'three');
+  git('tag', 'v4');
+  git('switch', '-q', 'main');
+  const above = git('push', 'origin', 'v4').output;
+  assert.match(above, new RegExp(`git switch -c <name>\\s+v4"[\\s\\S]*git rebase -i ${last}~1`));
+  assert.doesNotMatch(above, /git commit --amend/);
+
+  // A merge above it that isn't pushed is kept too, from another branch as well.
+  git('reset', '-q', '--hard', 'origin/main');
+  git('switch', '-q', '-c', 'feat/up');
+  const low = commit('i.txt', TOKEN);
+  git('tag', 'v5');
+  git('switch', '-q', '-c', 'feat/side', 'main');
+  commit('j.txt', 'six');
+  git('switch', '-q', 'feat/up');
+  git('merge', '-q', '--no-verify', '--no-ff', '--no-edit', 'feat/side');
+  git('switch', '-q', 'main');
+  const merged = git('push', 'origin', 'v5').output;
+  assert.match(merged, new RegExp(`changed only in a\\s+merge[\\s\\S]*git rebase -i --rebase-merges ${low}~1`));
+
+  // What only looks like a tag is none to delete, and a commit that no branch has gets one.
+  git('switch', '-q', '--detach');
+  const lone = commit('k.txt', TOKEN);
+  git('switch', '-q', 'main');
+  const named = git('push', 'origin', `${lone}^{commit}:refs/heads/feat/x`).output;
+  assert.match(named, new RegExp(`git switch -c <name>\\s+${lone}"`));
+  assert.doesNotMatch(named, /git tag -d/);
+
+  commit('f.txt', TOKEN, '--author=Alice <alice@example.com>');
+  commit('g.txt', 'four', '--author=Test <me@computer.local>');
+  const mixed = git('push').output;
+  assert.match(mixed, /"git\s+commit\s+--amend",\s+and\s+"--reset-author"\s+with\s+it\s+only\s+where/);
+  commit('h.txt', 'five', '--author=Alice <alice@computer.local>');
+  const others = git('push').output;
+  assert.doesNotMatch(others, /--reset-author/);
+  assert.match(others, /--author="Name\s+<address>"/);
+});

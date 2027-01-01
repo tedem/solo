@@ -1,6 +1,6 @@
 // Whether the commits of a push leave a clean history: in one line, finished, and nothing forgotten.
 import picomatch from 'picomatch';
-import { askGit, git } from './git.js';
+import { ADD_AGAIN, askGit, git, parentsOf, rebaseFrom } from './git.js';
 import { count } from './output.js';
 
 /** @typedef {{ text: string, hint: string, stops: boolean }} Found */
@@ -130,17 +130,20 @@ export function checkCommits({ merges, unfinished, unsigned, unverified, pattern
   const bare = raw
     .filter((one) => !/^gpgsig(?:-sha256)? /m.test(one.split('\n\n', 1)[0]))
     .map((one) => one.split(' ', 1)[0]);
+  const tip = commits[commits.length - 1];
+  const signing = unsigned && bare.length > 0 ? rebaseFrom(bare[0].slice(0, 7), tip, '--branches') : undefined;
+  // A merge that isn't signed is made again itself.
+  const remakes = signing && (signing.merges || parentsOf(bare[0]).length > 1);
   /** @type {Found[]} */
-  const notSigned =
-    !unsigned || bare.length === 0
-      ? []
-      : [
-          {
-            text: `${bare.length === 1 ? `${bare[0].slice(0, 7)} isn't` : `${bare.length} commits aren't`} signed`,
-            hint: `Sign ${bare.length === 1 ? 'it' : 'them'}:\ngit rebase --exec "git commit --amend --no-edit -S" ${askGit('rev-parse', '--verify', '--quiet', `${bare[0]}^`) ? `${bare[0].slice(0, 7)}~1` : '--root'}`,
-            stops: unsigned === 'stop',
-          },
-        ];
+  const notSigned = !signing
+    ? []
+    : [
+        {
+          text: `${bare.length === 1 ? `${bare[0].slice(0, 7)} isn't` : `${bare.length} commits aren't`} signed`,
+          hint: `Sign ${bare.length === 1 ? 'it' : 'them'}${remakes ? `. ${ADD_AGAIN}` : ''}:\ngit rebase ${signing.keep}--exec "git commit --amend --no-edit -S" ${signing.base}`,
+          stops: unsigned === 'stop',
+        },
+      ];
 
   // Asked only when wanted: It runs a program for each signature.
   const doubtful = unverified
@@ -178,15 +181,19 @@ export function checkCommits({ merges, unfinished, unsigned, unverified, pattern
           : [];
       }
 
-      return unfinished && subject.search(pattern) !== -1
-        ? [
-            {
-              text: `${id} isn't finished: "${subject}"`,
-              hint: `Join it with the commit it belongs to, or give it a message:\ngit rebase -i ${askGit('rev-parse', '--verify', '--quiet', `${id}^`) ? `${id}~1` : '--root'}`,
-              stops: unfinished === 'stop',
-            },
-          ]
-        : [];
+      if (!unfinished || subject.search(pattern) === -1) {
+        return [];
+      }
+
+      const { keep, base, merges: above } = rebaseFrom(id, tip, '--branches');
+
+      return [
+        {
+          text: `${id} isn't finished: "${subject}"`,
+          hint: `Join it with the commit it belongs to, or give it a message${above ? `. ${ADD_AGAIN}` : ''}:\ngit rebase -i ${keep}${base}`,
+          stops: unfinished === 'stop',
+        },
+      ];
     });
 
   return [...found, ...notSigned];

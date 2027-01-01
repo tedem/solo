@@ -10,7 +10,7 @@ import { branchName, checksOfCommits, OF_PUSH, quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
 import { sourcesOf } from './diff.js';
-import { amendsLast, askGit, envOfCommands, git, parentsOf } from './git.js';
+import { ADD_AGAIN, amendsLast, askGit, envOfCommands, git, parentsOf, rebaseFrom } from './git.js';
 import { checkSkip, withoutConflicts, writtenMessage } from './message.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
@@ -467,9 +467,7 @@ export async function prePush(args) {
 
   if (quick.found.length > 0) {
     showFound(quick.found, room);
-    print(
-      `${suggest('Correct the commits themselves, for a later one leaves it in the history:', rebaseFrom(quick.found, fresh))}\n`,
-    );
+    print(`${howToCorrect(quick.found, fresh, pushed)}\n`);
     return 1;
   }
 
@@ -545,12 +543,103 @@ const inShell = (name) => (/^[\w./:@+-]+$/.test(name) ? name : `'${name.replaceA
 const shownRemote = (remote) =>
   /:\/\/.*[@?]/.test(remote) && !/^ssh:\/\/[^:@/?]+@[^@?]+$/.test(remote) ? '<address>' : inShell(remote);
 
-/** @param {{ text: string }[]} found @param {string[]} commits Oldest first. */
-function rebaseFrom(found, commits) {
-  const first = commits.find((commit) => found.some(({ text }) => text.endsWith(commit.slice(0, 7)))) ?? '';
+/**
+ * How to correct commits that were made, from the first one that needs it on. A rebase leaves out the merges unless it
+ * is told to keep them, and makes them again without what a person changed in them.
+ *
+ * @param {{ text: string, name: string }[]} found @param {string[]} commits Oldest first.
+ * @param {import('./push.js').Pushed[]} pushed
+ */
+function howToCorrect(found, commits, pushed) {
+  const isIn = (/** @type {string} */ commit) => found.filter(({ text }) => text.endsWith(commit.slice(0, 7)));
+  const wrong = commits.filter((commit) => isIn(commit).length > 0);
+  const first = wrong[0] ?? '';
+  const isBelow = (/** @type {string} */ one, /** @type {string} */ other) => askGit('merge-base', one, other) === one;
+  // By their names here, which may be others there.
+  const tags = pushed
+    .filter(({ id, ref }) => id !== '' && ref.startsWith('refs/tags/'))
+    .map(({ from, id }) => ({ name: from.replace(/^refs\/tags\//, ''), id: askGit('rev-parse', `${id}^{commit}`) }))
+    .filter(({ name, id }) => isBelow(first, id) && askGit('show-ref', '--verify', `refs/tags/${name}`));
+  // Those that alone keep commits, which would be lost with them.
+  const alone = tags.filter(
+    ({ id }) => !isBelow(id, 'HEAD') && askGit('for-each-ref', '--count=1', `--contains=${id}`, 'refs/heads') === '',
+  );
+  const top = alone.find(({ id }) => !alone.some((other) => other.id !== id && isBelow(id, other.id)));
+  const isHere = !top && isBelow(first, 'HEAD');
+  const last = commits.at(-1) ?? 'HEAD';
+  const hasBranch = askGit('for-each-ref', '--count=1', `--contains=${first}`, 'refs/heads') !== '';
+  const where = top
+    ? `No branch has the commits of the tag ${top.name}. Make one with "git switch -c <name> ${inShell(top.name)}", and correct`
+    : isHere
+      ? ''
+      : hasBranch
+        ? 'On the branch that has them, after "git switch", correct'
+        : `No branch has them. Make one with "git switch -c <name> ${last.slice(0, 7)}", and correct`;
+  const tip = top?.id ?? (isHere ? askGit('rev-parse', 'HEAD') : hasBranch ? undefined : last);
+  // Only what is made again with the branch may go.
+  const old = tags.filter(({ id }) => !top || isBelow(id, top.id)).map(({ name }) => name);
+  const again =
+    old.length > 0
+      ? suggest(
+          `Then delete the ${old.length === 1 ? 'tag, which still has the old commit, and make it' : 'tags, which still have the old commits, and make them'} again:`,
+          `git tag -d ${old.map(inShell).join(' ')}`,
+        )
+      : '';
+  const hasAuthor = wrong.filter((commit) => isIn(commit).some(({ name }) => name === 'author'));
 
-  return `git rebase -i ${parentsOf(first).length > 0 ? `${first.slice(0, 7)}~1` : '--root'}`;
+  return [correction(wrong, tip, last, where, hasAuthor), again].filter(Boolean).join('\n');
 }
+
+/**
+ * What `git commit --amend` needs for the address of an author. Only a commit of one's own may take the author anew.
+ *
+ * @param {string[]} commits Those with a wrong one.
+ */
+const ofAuthor = (commits) =>
+  commits.every((commit) => askGit('show', '-s', '--format=%an', commit) === askGit('config', 'user.name'))
+    ? '--reset-author'
+    : '--author="Name <address>"';
+
+/**
+ * @param {string[]} wrong The commits that need it, oldest first. @param {string | undefined} tip The last commit of the
+ *   branch to correct, where it is known. @param {string} last The last one pushed.
+ * @param {string} where What to do before, when it isn't on this branch.
+ * @param {string[]} hasAuthor Those with a wrong address of the author.
+ */
+function correction(wrong, tip, last, where, hasAuthor) {
+  const [first] = wrong;
+  const amend = `git commit --amend${hasAuthor.includes(first) ? ` ${ofAuthor([first])}` : ''}`;
+
+  if (first === tip) {
+    return suggest(`${where || 'Correct'} the commit itself, for a later one leaves it in the history:`, amend);
+  }
+
+  const id = first.slice(0, 7);
+  const { keep, base, merges } = rebaseFrom(id, ...(tip ? [tip] : [last, '--branches']));
+  const what = `${where || 'Correct'} the commits themselves, for a later one leaves it in the history`;
+  const more = merges ? `. ${ADD_AGAIN}` : '';
+
+  if (parentsOf(first).length > 1) {
+    return suggest(
+      `${what}${more}. This one is a merge: Write "break" as the first line, correct it with ${inQuotes(amend)}, and go on with "git rebase --continue":`,
+      `git rebase -i --rebase-merges ${id}`,
+    );
+  }
+
+  const ofMerge = wrong.some((commit) => parentsOf(commit).length > 1) ? ', or "break" below it if it is a merge' : '';
+  const all = hasAuthor.length === wrong.length;
+  const use = all ? `git commit --amend ${ofAuthor(hasAuthor)}` : 'git commit --amend';
+  const only = all ? '' : `, and ${inQuotes(ofAuthor(hasAuthor))} with it only where the address is wrong`;
+  const how =
+    hasAuthor.length > 0 || ofMerge
+      ? `. Write "edit" in place of "pick" for each one${ofMerge}, and then use ${inQuotes(use)}${hasAuthor.length > 0 ? only : ''}`
+      : '';
+
+  return suggest(`${what}${more}${how}:`, `git rebase -i ${keep}${base}`);
+}
+
+/** A command in a sentence. @param {string} command */
+const inQuotes = (command) => (command.includes('"') ? command : `"${command}"`);
 
 /**
  * Says what isn't clean in the history, and whether it may go on.
