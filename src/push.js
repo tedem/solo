@@ -5,7 +5,7 @@ import picomatch from 'picomatch';
 import { askGit } from './git.js';
 
 /**
- * @typedef {{ id: string, ref: string, before: string }} Pushed `id` or `before` is empty when there is none.
+ * @typedef {{ from: string, id: string, ref: string, before: string }} Pushed `from` is what it is called here. `id` or `before` is empty when there is none.
  * @typedef {{ command: string, title: string, cwd?: string }} Command
  */
 
@@ -18,8 +18,8 @@ export const readPushed = (input) =>
     .split('\n')
     .filter(Boolean)
     .map((line) => {
-      const [, id, ref, before] = line.split(' ');
-      return { id: orNone(id), ref, before: orNone(before) };
+      const [from, id, ref, before] = line.split(' ');
+      return { from, id: orNone(id), ref, before: orNone(before) };
     });
 
 /**

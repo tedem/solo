@@ -341,8 +341,29 @@ test('a push makes no branch with a name that is refused', () => {
   const refused = git('push', 'origin', 'HEAD:refs/heads/Bad_Name');
   assert.notEqual(refused.status, 0);
   assert.match(refused.output, /✕ Branch name  1 problem\n\n    ✕ the branch is named "Bad_Name" branch/);
+  // The one that is checked out has another name, and keeps it.
+  assert.match(refused.output, /git push origin \S+:refs\/heads\/<name>/);
+  assert.doesNotMatch(refused.output, /git branch -m/);
+  git('branch', 'Bad_Name');
+  assert.match(git('push', 'origin', 'Bad_Name').output, /git branch -m Bad_Name <name>/);
   assert.equal(git('push', 'origin', 'HEAD:refs/heads/feat/two', 'HEAD:refs/heads/backup/Old').status, 0);
+  // The one that is checked out, by another name for it.
+  git('switch', '-q', 'Bad_Name');
+  assert.match(git('push', '-u', 'origin', 'HEAD').output, /git branch -m Bad_Name <name>/);
+  // An address is shown without what may be a password or a token in it.
+  const id = git('rev-parse', 'HEAD').output.trim();
+  for (const [address, shown] of [
+    ['https://me:madeUp99@git.test/x.git', /git push <address> main:/],
+    ['https://madeUp99@git.test/x.git', /git push <address> main:/],
+    ['ssh://git@git.test/x.git', /git push ssh:\/\/git@git\.test\/x\.git main:/],
+  ]) {
+    const input = `refs/heads/main ${id} refs/heads/Bad_Two ${'0'.repeat(40)}\n`;
+    const { output } = run(process.execPath, [BIN, 'pre-push', `${address}`, `${address}`], input);
+    assert.match(output, /** @type {RegExp} */ (shown));
+    assert.doesNotMatch(output, /madeUp99/);
+  }
   git('push', '-q', '--no-verify', 'origin', 'HEAD:refs/heads/Bad_Name');
+  git('switch', '-q', 'main');
   assert.equal(git('push', 'origin', ':refs/heads/Bad_Name').status, 0, 'it may be deleted');
 });
 

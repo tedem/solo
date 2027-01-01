@@ -436,7 +436,7 @@ export async function prePush(args) {
   // A push that only deletes brings nothing they could look at.
   const deletes = pushed.length > 0 && pushed.every(({ id }) => id === '');
   const commands = deletes ? [] : commandsFor(config.prePush, () => pushedFiles(pushed));
-  const names = wrongNames(config, pushed);
+  const names = wrongNames(config, pushed, args[0]);
   const fresh = config.history || looks ? newCommits(pushed, args[1] ?? args[0]) : [];
   const quick = checksOfCommits(config, looks ? sourcesOf(fresh) : [], OF_PUSH);
   const open = config.history ? openBranches(historySettings(config), pushed) : [];
@@ -504,21 +504,46 @@ export async function prePush(args) {
  * to another.
  *
  * @param {import('../types/index.js').SoloConfig} config @param {import('./push.js').Pushed[]} pushed
+ * @param {string} [remote] Its name or address.
  */
-function wrongNames(config, pushed) {
+function wrongNames(config, pushed, remote = 'origin') {
   const { branch } = config;
   const { ignore } = historySettings(config);
+  const current = askGit('symbolic-ref', '--quiet', '--short', 'HEAD');
   const there = branch ? askGit('for-each-ref', 'refs/remotes', '--format=%(refname:lstrip=3)').split('\n') : [];
 
   return !branch
     ? []
     : pushed
         .filter(({ id, before, ref }) => id !== '' && before === '' && ref.startsWith('refs/heads/'))
-        .map(({ ref }) => ref.slice('refs/heads/'.length))
-        .filter((name) => !there.includes(name) && !picomatch.isMatch(name, ignore))
-        .flatMap((name) => branchName(branch, name))
+        .map(({ from, ref }) => ({
+          from: /^(?:HEAD|@)$/.test(from) ? current || from : from.replace(/^refs\/heads\//, ''),
+          name: ref.slice('refs/heads/'.length),
+        }))
+        .filter(({ name }) => !there.includes(name) && !picomatch.isMatch(name, ignore))
+        .flatMap(({ from, name }) =>
+          // It may be another than the one that is checked out, and have its name only there.
+          branchName(
+            branch,
+            name,
+            from === name
+              ? `git branch -m ${inShell(name)} <name>`
+              : `git push ${shownRemote(remote)} ${inShell(from)}:refs/heads/<name>`,
+          ),
+        )
         .map(({ text, hint = '' }) => ({ text, hint }));
 }
+
+/** A name as the shell takes it. @param {string} name */
+const inShell = (name) => (/^[\w./:@+-]+$/.test(name) ? name : `'${name.replaceAll("'", String.raw`'\''`)}'`);
+
+/**
+ * Where a push goes, as it may be shown: An address can have a password in it, or a token.
+ *
+ * @param {string} remote
+ */
+const shownRemote = (remote) =>
+  /:\/\/.*[@?]/.test(remote) && !/^ssh:\/\/[^:@/?]+@[^@?]+$/.test(remote) ? '<address>' : inShell(remote);
 
 /** @param {{ text: string }[]} found @param {string[]} commits Oldest first. */
 function rebaseFrom(found, commits) {

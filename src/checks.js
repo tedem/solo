@@ -862,8 +862,12 @@ function currentBranch() {
 /** @param {true | import('../types/index.js').BranchConfig} setting @returns {Found[]} */
 const branch = (setting) => branchName(setting, currentBranch());
 
-/** @param {true | import('../types/index.js').BranchConfig} setting @param {string} name @returns {Found[]} */
-export function branchName(setting, name) {
+/**
+ * @param {true | import('../types/index.js').BranchConfig} setting @param {string} name
+ * @param {string} [rename] The command for another name.
+ * @returns {Found[]}
+ */
+export function branchName(setting, name, rename = 'git branch -m <name>') {
   const { allow = BRANCHES, add = [], words, forks = true } = settings(setting);
 
   const isOne = (/** @type {(string | RegExp)[]} */ patterns) =>
@@ -883,12 +887,12 @@ export function branchName(setting, name) {
   const hint =
     wrong ||
     (allow !== BRANCHES
-      ? `It may be: ${[...allow, ...add].join(', ')}. Rename it:`
+      ? `It may be: ${[...allow, ...add].join(', ')}. ${rename.startsWith('git push') ? 'Push it under another name' : 'Rename it'}:`
       : /^(?:release|hotfix)\//.test(name)
         ? 'Name it by the version alone, such as "release/1.4.0":'
         : 'Name it by what it brings, such as "feat/dark-theme":');
 
-  return [{ text: `the branch is named "${name}"`, hint: `${hint}\ngit branch -m <name>` }];
+  return [{ text: `the branch is named "${name}"`, hint: `${hint}\n${rename}` }];
 }
 
 const SCRIPTS = '**/*.{js,jsx,ts,tsx,mjs,cjs,mts,cts,vue,svelte}';
