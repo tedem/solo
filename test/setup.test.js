@@ -147,6 +147,57 @@ test('init knows Laravel, Rust, and several packages, and leaves the rule off wi
   assert.doesNotMatch(laravel.written, /^ *'type-fits-files'/m);
 });
 
+test('init counts skills as code, except those for the people working on the project', () => {
+  files({
+    'SKILL.md': '',
+    'writing/SKILL.md': '',
+    'skills/review/SKILL.md': '',
+    '.claude/skills/own/SKILL.md': '',
+    'examples/demo/SKILL.md': '',
+    'guides/start.md': '',
+  });
+  assert.match(solo('init').output, /added, code in SKILL\.md, skills\/, writing\//);
+  assert.match(read('solo.config.js'), /app: \['SKILL\.md', 'skills\/\*\*', 'writing\/\*\*'\],/);
+  git('add', '-A');
+  assert.equal(git('commit', '-m', 'chore: init').status, 0);
+
+  const change = (/** @type {string} */ path, /** @type {string} */ message) => {
+    files({ [path]: `${message}\n` });
+    git('add', '-A');
+    return git('commit', '-m', message);
+  };
+
+  for (const [path, message] of [
+    ['SKILL.md', 'feat: ask before deleting'],
+    ['writing/SKILL.md', 'fix: keep quotations exact'],
+    ['skills/review/SKILL.md', 'refactor: shorten steps'],
+    ['skills/review/steps.md', 'feat: add steps for reviews'],
+    ['guides/start.md', 'docs: explain setup'],
+  ]) {
+    const { status, output } = change(path, message);
+    assert.equal(status, 0, output);
+  }
+
+  assert.match(change('guides/start.md', 'feat: add guide').output, /type-fits-files/, 'other texts are no code');
+});
+
+test('init counts all of a repository that is one skill as code', () => {
+  files({ 'SKILL.md': '', 'references/steps.md': '', 'scripts/run.py': '', 'docs/start.md': '' });
+  assert.match(solo('init').output, /added, code in SKILL\.md, references\/, scripts\//);
+  git('add', '-A');
+  assert.equal(git('commit', '-m', 'chore: init').status, 0);
+
+  for (const [path, message] of [
+    ['references/steps.md', 'feat: add steps for reviews'],
+    ['scripts/run.py', 'fix: read empty files'],
+  ]) {
+    files({ [path]: 'a = 1\n' });
+    git('add', '-A');
+    const { status, output } = git('commit', '-m', message);
+    assert.equal(status, 0, output);
+  }
+});
+
 test('init keeps what is there, and takes over from husky', () => {
   config('{ staged: false }');
   mkdirSync(join(dir, '.solo'));

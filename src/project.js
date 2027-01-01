@@ -12,6 +12,12 @@ import { foundTextlintrc } from './text.js';
 const CODE =
   /\.([cm]?[jt]sx?|vue|svelte|astro|css|s[ac]ss|less|html|php|twig|rs|go|py|rb|erb|swift|kts?|java|cs|fs|dart|exs?|c|cc|cpp|h|hpp|m|mm|lua|sh|sql|zig|scala|clj|hs|ml)$/i;
 
+/** The instructions of a skill, which are what it does, not a text about it. */
+const SKILL = /(^|\/)SKILL\.md$/;
+
+/** What a skill keeps beside its instructions. */
+const OF_SKILL = new Set(['agents', 'assets', 'references', 'scripts']);
+
 /** Folders that hold no code of the app, whatever is in them: Those with a dot in front are left out too. */
 const NOT_APP = new Set(
   `test tests __tests__ spec specs e2e cypress playwright fixtures __mocks__ doc docs example examples demo demos
@@ -81,7 +87,7 @@ const filesIn = (cwd) =>
 const hasCommands = ({ bin }) => /(^|["/])bin\//.test(JSON.stringify(bin ?? ''));
 
 /**
- * Globs for the app's own code.
+ * Globs for the app's own code, skills included.
  *
  * @param {string[]} files
  * @param {boolean} commands Whether `bin/` is code.
@@ -89,14 +95,18 @@ const hasCommands = ({ bin }) => /(^|["/])bin\//.test(JSON.stringify(bin ?? ''))
 function appOf(files, commands) {
   /** @type {Set<string>} */
   const globs = new Set();
+  // A repository that is one skill.
+  const isSkill = files.some((file) => file === 'SKILL.md');
 
   for (const file of files) {
     const [top, ...rest] = file.split('/');
 
     if (rest.length === 0) {
-      if (CODE.test(file) && !SETTINGS.test(file)) {
+      if (SKILL.test(file) || (CODE.test(file) && !SETTINGS.test(file))) {
         globs.add(ALIKE.test(file) ? `*${file.slice(file.lastIndexOf('.'))}` : literal(file));
       }
+    } else if (isSkill && OF_SKILL.has(top)) {
+      globs.add(`${top}/**`);
     } else if (top === 'bin') {
       if (commands) {
         globs.add('bin/**');
@@ -105,7 +115,7 @@ function appOf(files, commands) {
       !top.startsWith('.') &&
       !NOT_APP.has(top.toLowerCase()) &&
       !top.endsWith('Tests') &&
-      (ASSETS.has(top) || CODE.test(file))
+      (ASSETS.has(top) || CODE.test(file) || SKILL.test(file))
     ) {
       globs.add(`${literal(top)}/**`);
     }

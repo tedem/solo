@@ -104,7 +104,7 @@ A name Solo doesn't know, or a value it can't use, is an error, in the settings 
 | `radar`        | The same, and [the general rules of radar](https://github.com/tedem/commitlint-plugin-radar#rules): The type fits the changed files, the subject starts with a verb, names keep their spelling, a breaking change has a `BREAKING CHANGE:` footer, and more |
 | `strict`       | Every rule of radar, [its writing style](https://github.com/tedem/commitlint-plugin-radar#writing-style), a header of at most 50 characters without the `(#12)` of a squash merge, a body wrapped at 72, and a warning for a scope                          |
 
-The rules of radar know the folders of a Laravel app. In any other project, `solo init` finds the folders of your code and names them in `type-fits-files`; add a new one there, or a `feat` or `fix` that changes only that folder is refused. In a project without code yet, `init` leaves the rule off, for you to turn on later.
+The rules of radar know the folders of a Laravel app. In any other project, `solo init` finds the folders of your code, and those of skills with a `SKILL.md`, and names them in `type-fits-files`; add a new one there, or a `feat` or `fix` that changes only that folder is refused. In a project without code yet, `init` leaves the rule off, for you to turn on later.
 
 In every style, the footer of a breaking change is `BREAKING CHANGE: ...`: Without its colon or its capitals nobody reads it as one, and `solo release` would count a smaller change. The rule is Solo's own, `breaking-change-form`.
 
