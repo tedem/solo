@@ -293,7 +293,7 @@ export async function checkTexts(config, files) {
       }
 
       const check = mine[name];
-      const found = text.slice(...message.range).replace(/\s+/g, ' ');
+      const found = text.slice(...message.range).replace(/[^\S\uFEFF]+/g, ' ');
       const right = check.write?.(found);
       const { said, hint } = check.house
         ? split(message.message)

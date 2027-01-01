@@ -45,10 +45,16 @@ test('texts: What is always a mistake stops a commit, without a setting', () => 
   assert.doesNotMatch(solo('pre-commit').output, /Texts/, 'nothing is said without a text');
 });
 
-test('texts: a name that looks like a stage in Git is read', () => {
+test('texts: an invisible character is named by its own code, and any name is read', () => {
+  write('a.md', 'Take\uFEFF this.\n');
+  assert.match(solo('text', 'a.md').output, /U\+FEFF/);
   write('2: a.md', 'Take the the pen.\n');
   git('add', '2: a.md');
-  assert.match(solo('pre-commit').output, /repeatedWords/);
+  assert.match(solo('pre-commit').output, /repeatedWords/, 'a name that looks like a stage');
+  git('rm', '-q', '-f', '2: a.md');
+  write('a.md', 'Take the\uFEFF the pen.\n');
+  solo('text', '--fix', 'a.md');
+  assert.equal(read('a.md'), 'Take the pen.\n', 'a repeated word goes with it');
 });
 
 test('texts: The basic checks find mistakes, and leave alone what may be right', () => {

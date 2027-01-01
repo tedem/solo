@@ -30,7 +30,7 @@ export const BASIC = {
   repeatedWords: {
     pattern:
       /(?<![\w'’-])(?:[Tt]he\s+the|[Aa]nd\s+and|[Oo]ur\s+our|[Yy]our\s+your|[Tt]heir\s+their|[Aa]n\s+an|a\s+a(?=\s+[a-z]{2}))(?![\w'’-])/g,
-    write: (found) => found.split(' ', 1)[0],
+    write: (found) => found.split(/\s+/, 1)[0],
     english: true,
   },
   // The joiners U+200C and U+200D stay: Emoji and many scripts need them.
