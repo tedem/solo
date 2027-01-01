@@ -664,15 +664,21 @@ const CHECKS = { secrets, conflicts, debug, todos, whitespace, fileNames, fileSi
 /** Those for a merge, whose files were checked where they come from: Only what is new in it counts. */
 const OF_MERGE = ['secrets', 'conflicts'];
 
+/** Those for commits that are pushed, which may have got past the hook, or were made by a tool that runs none. */
+export const OF_PUSH = ['secrets', 'conflicts', 'author'];
+
 /**
  * Runs the checks the config turns on, for what is staged or for a commit.
  *
- * @param {SoloConfig} config @param {Source} [source]
+ * @param {SoloConfig} config @param {Source} [source] @param {string[]} [names] The checks to choose from.
  * @returns {{ ran: number, found: (Found & { name: string })[] }}
  */
-export function quickChecks(config, source = staged()) {
+export function quickChecks(config, source = staged(), names = Object.keys(CHECKS)) {
   const on = Object.entries(CHECKS).filter(
-    ([name]) => config[/** @type {keyof SoloConfig} */ (name)] && (!source.merges || OF_MERGE.includes(name)),
+    ([name]) =>
+      config[/** @type {keyof SoloConfig} */ (name)] &&
+      names.includes(name) &&
+      (!source.merges || OF_MERGE.includes(name)),
   );
 
   return {
@@ -686,10 +692,10 @@ export function quickChecks(config, source = staged()) {
 /**
  * The same for commits already made, each with its name behind what is found in it.
  *
- * @param {SoloConfig} config @param {Source[]} sources
+ * @param {SoloConfig} config @param {Source[]} sources @param {string[]} [names]
  */
-export function checksOfCommits(config, sources) {
-  const all = sources.map((source) => ({ ...quickChecks(config, source), commit: source.commit?.slice(0, 7) }));
+export function checksOfCommits(config, sources, names) {
+  const all = sources.map((source) => ({ ...quickChecks(config, source, names), commit: source.commit?.slice(0, 7) }));
 
   return {
     ran: Math.max(0, ...all.map(({ ran }) => ran)),

@@ -180,6 +180,8 @@ A pattern set to `false` takes one of Solo's own away, in `secrets` and in `debu
 
 `secrets` and `conflicts` also read files that Git shows only as binary, up to 50 MB each: One zero byte is enough for that, or a line in `.gitattributes`. Among the bytes of a picture or a program, only keys and tokens of a known form count, and a conflict only with both of its markers.
 
+The hook of a commit can be skipped, and `git rebase`, `git cherry-pick`, and some tools don't run it. So `secrets`, `conflicts`, and `author` look at the commits of a push once more, before they leave.
+
 `secrets` finds the keys and tokens of well-known services by their form, and two kinds of password by where they stand:
 
 | Name                    | Finds                                                                                                         |

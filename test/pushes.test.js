@@ -4,7 +4,20 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { BIN, MAKES_REPOSITORY, config, dir, env, git, read, run, solo, withRemote, write } from './repository.js';
+import {
+  BIN,
+  MAKES_REPOSITORY,
+  TOKEN,
+  config,
+  dir,
+  env,
+  git,
+  read,
+  run,
+  solo,
+  withRemote,
+  write,
+} from './repository.js';
 
 test('a push waits for its commands, in order', () => {
   config(`{ commitMessage: false, prePush: ['echo one >> ran', 'exit 3', 'echo three >> ran'] }`);
@@ -257,6 +270,36 @@ test('the hook waits for all that Git writes to it', async () => {
   // Longer than Solo takes to start.
   setTimeout(() => child.stdin.end(), 1500);
   assert.equal(await new Promise((resolve) => child.on('close', resolve)), 0);
+});
+
+test('a push is checked for secrets, conflicts, and addresses that got past the hook', () => {
+  const commit = (/** @type {string} */ message, /** @type {string[]} */ ...more) => {
+    git('add', '-A');
+    git('commit', '-q', '--no-verify', '--allow-empty', ...more, '-m', message);
+  };
+  config(
+    "{ commitMessage: false, secrets: true, conflicts: true, author: { emails: ['*@example.com'] }, text: false }",
+  );
+  solo('init');
+  withRemote();
+  assert.match(git('push', '-u', 'origin', 'main').output, /✓ Quick checks  1 commit\n\n  All passed/);
+
+  write('a.txt', `${TOKEN}\n`);
+  commit('feat: add a');
+  write('a.txt', '<<<<<<< HEAD\n');
+  commit('feat: change a');
+  write('a.txt', 'one\n');
+  commit('feat: repair a', '--author=Me <me@home.example.org>');
+  const { status, output } = git('push');
+  assert.notEqual(status, 0);
+  assert.match(output, /✕ Quick checks  3 problems/);
+  assert.match(output, /GitHub token in a\.txt:1, in commit [0-9a-f]{7}/);
+  assert.match(output, /conflict marker "<<<<<<<" left in a\.txt:1, in commit/);
+  assert.match(output, /the author's address is "me@home\.example\.org", in\s+commit/);
+  assert.match(output, new RegExp(`git rebase -i ${git('rev-parse', '--short=7', 'HEAD~2').output.trim()}~1`));
+
+  git('push', '--no-verify');
+  assert.equal(git('push', 'origin', 'HEAD:refs/heads/feat/two').status, 0, 'what is there already stays');
 });
 
 test('commits are checked whatever ref takes them to the remote', () => {

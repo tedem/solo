@@ -5,11 +5,11 @@ import { availableParallelism } from 'node:os';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import { text as readAll } from 'node:stream/consumers';
 import { fileURLToPath } from 'node:url';
-import { checksOfCommits, quickChecks } from './checks.js';
+import { checksOfCommits, OF_PUSH, quickChecks } from './checks.js';
 import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
 import { sourcesOf } from './diff.js';
-import { askGit, envOfCommands, git } from './git.js';
+import { askGit, envOfCommands, git, parentsOf } from './git.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
 import { removeLeftovers } from './leftovers.js';
@@ -26,6 +26,7 @@ import {
   reported,
   roomInBlock,
   row,
+  suggest,
   tidy,
 } from './output.js';
 import { passedBefore } from './passed.js';
@@ -393,12 +394,13 @@ function halfStagedInFirstCommit() {
  */
 export async function prePush(args) {
   const config = await readConfig();
+  const looks = OF_PUSH.some((name) => config[/** @type {'secrets'} */ (name)]);
   // Git gives the hook what is pushed; typed by hand there is nothing to read.
   const reads =
     config.tags ||
     config.protect ||
     config.history ||
-    (config.prePush && args.length > 0) ||
+    (args.length > 0 && (config.prePush || looks)) ||
     [config.prePush].flat().some((entry) => typeof entry === 'object');
   // Read as it comes: Git may still be writing, and a read in one go would fail then.
   const pushed = readPushed(reads && !process.stdin.isTTY ? await readAll(process.stdin) : '');
@@ -407,12 +409,14 @@ export async function prePush(args) {
   // A push that only deletes brings nothing they could look at.
   const deletes = pushed.length > 0 && pushed.every(({ id }) => id === '');
   const commands = deletes ? [] : commandsFor(config.prePush, () => pushedFiles(pushed));
-  const fresh = config.history ? newCommits(pushed, args[1] ?? args[0]) : [];
+  const fresh = config.history || looks ? newCommits(pushed, args[1] ?? args[0]) : [];
+  const quick = checksOfCommits(config, looks ? sourcesOf(fresh) : [], OF_PUSH);
   const open = config.history ? openBranches(historySettings(config), pushed) : [];
   const room = roomFor([
     ...(tags.length > 0 ? ['Tags'] : []),
     ...(refused.length > 0 ? ['Protected branch'] : []),
-    ...(fresh.length + open.length > 0 ? ['Git history'] : []),
+    ...(quick.ran > 0 ? ['Quick checks'] : []),
+    ...(config.history && fresh.length + open.length > 0 ? ['Git history'] : []),
     ...commands.map(({ title }) => title),
   ]);
 
@@ -431,7 +435,19 @@ export async function prePush(args) {
     print(row('good', 'Tags', tags.join(', '), room));
   }
 
-  if (fresh.length + open.length > 0 && !(await showHistory(config, fresh, open, room))) {
+  if (quick.found.length > 0) {
+    showFound(quick.found, room);
+    print(
+      `${suggest('Correct the commits themselves, for a later one leaves it in the history:', rebaseFrom(quick.found, fresh))}\n`,
+    );
+    return 1;
+  }
+
+  if (quick.ran > 0) {
+    print(row('good', 'Quick checks', count(fresh.length, 'commit'), room));
+  }
+
+  if (config.history && fresh.length + open.length > 0 && !(await showHistory(config, fresh, open, room))) {
     return 1;
   }
 
@@ -442,11 +458,18 @@ export async function prePush(args) {
     config.remember ? passedBefore() : undefined,
   );
 
-  if (code === 0 && commands.length + tags.length + fresh.length + open.length > 0) {
+  if (code === 0 && commands.length + tags.length + quick.ran + (config.history ? fresh.length + open.length : 0) > 0) {
     print(`${gap}  ${good('All passed.')} Pushing...\n`);
   }
 
   return code;
+}
+
+/** @param {{ text: string }[]} found @param {string[]} commits Oldest first. */
+function rebaseFrom(found, commits) {
+  const first = commits.find((commit) => found.some(({ text }) => text.endsWith(commit.slice(0, 7)))) ?? '';
+
+  return `git rebase -i ${parentsOf(first).length > 0 ? `${first.slice(0, 7)}~1` : '--root'}`;
 }
 
 /**
