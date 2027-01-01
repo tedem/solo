@@ -403,8 +403,17 @@ export async function prePush(args) {
     config.history ||
     (args.length > 0 && (config.prePush || config.branch || looks)) ||
     [config.prePush].flat().some((entry) => typeof entry === 'object');
-  // Read as it comes: Git may still be writing, and a read in one go would fail then.
-  const pushed = readPushed(reads && !process.stdin.isTTY ? await readAll(process.stdin) : '');
+  const { SOLO_PUSHED: kept } = process.env;
+  const pushed = readPushed(
+    kept && existsSync(kept)
+      ? readFileSync(kept, 'utf8')
+      : // Read as it comes: Git may still be writing, and a read in one go would fail then.
+        reads && !process.stdin.isTTY
+        ? await readAll(process.stdin)
+        : '',
+  );
+  // A command may push another project, which has an input of its own.
+  delete process.env.SOLO_PUSHED;
   const { tags, found } = checkTags(config, pushed);
   const refused = checkProtected(config.protect, pushed);
   // A push that only deletes brings nothing they could look at.

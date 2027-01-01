@@ -30,6 +30,16 @@ const HOOKS = [
 const OWN = ['commit-msg', 'pre-commit', 'pre-push'];
 
 /**
+ * Git says what is pushed on standard input, which can be read only once. A hook of the project's own may do so before
+ * it runs Solo, so it is kept in a file for both.
+ */
+const KEEPS_INPUT = `  SOLO_PUSHED="$(mktemp)" || exit 1
+  export SOLO_PUSHED
+  trap 'rm -f "$SOLO_PUSHED"' EXIT
+  cat > "$SOLO_PUSHED"
+  sh -e "$hook" "$@" < "$SOLO_PUSHED"`;
+
+/**
  * Git runs a hook at the top of the worktree it is for, so the paths in it are that worktree's own.
  *
  * @param {string} name @param {string} solo The command that runs Solo.
@@ -49,14 +59,14 @@ ${
   OWN.includes(name)
     ? `
 if [ -f "$hook" ]; then
-  sh -e "$hook" "$@"
+${name === 'pre-push' ? KEEPS_INPUT : '  sh -e "$hook" "$@"'}
 elif ${missing}; then
   # A branch from before Solo has nothing to check.
   grep -Eq '"@tedem/solo"|solo install' package.json 2>/dev/null || exit 0
   printf '\\n  ✕ Solo isn'\\''t installed in this folder\\n    Run "npm install", then try again.\\n\\n' >&2
   exit 1
 else
-  ${solo} ${name} "$@"
+${name === 'pre-push' ? '  # Kept by the hook of another project, whose push may run this one.\n  unset SOLO_PUSHED\n' : ''}  ${solo} ${name} "$@"
 fi
 `
     : 'sh -e "$hook" "$@"\n'

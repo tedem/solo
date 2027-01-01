@@ -4,6 +4,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import {
   BIN,
   MAKES_REPOSITORY,
@@ -345,6 +346,19 @@ test('a push makes no branch with a name that is refused', () => {
   assert.equal(git('push', 'origin', ':refs/heads/Bad_Name').status, 0, 'it may be deleted');
 });
 
+test("a hook of the project's own may read what is pushed before Solo does", () => {
+  config('{ commitMessage: false, history: { unsigned: false } }');
+  write('.gitignore', 'node_modules\n.solo\n');
+  solo('init');
+  write('.solo/pre-push', 'while read -r ref rest; do echo "own: $ref"; done\nsolo pre-push "$@"\n');
+  withRemote();
+  git('push', '-q', '--no-verify', '-u', 'origin', 'main');
+  git('commit', '-q', '--no-verify', '--allow-empty', '-m', 'wip');
+  const { status, output } = git('push');
+  assert.notEqual(status, 0);
+  assert.match(output, /own: refs\/heads\/main[\s\S]*isn't finished: "wip"/);
+});
+
 test('a tag counts as pushed only when the remote has it', () => {
   const commit = (/** @type {string} */ message) => git('commit', '-q', '--no-verify', '--allow-empty', '-m', message);
   config('{ commitMessage: false, history: { unsigned: false } }');
@@ -366,6 +380,33 @@ test('a tag counts as pushed only when the remote has it', () => {
   const { status, output } = git('push', 'origin', 'HEAD:refs/heads/hotfix/1.0.1');
   assert.equal(status, 0, output);
   assert.match(output, /✓ Git history  1 commit\n/, 'also for a branch that starts at a tag');
+});
+
+test('a push from the hook of another project is judged by what it pushes itself', () => {
+  config("{ commitMessage: false, prePush: 'git -C inner push' }");
+  solo('init');
+  write('.solo/pre-push', 'solo pre-push "$@"\n');
+  withRemote();
+  const inner = (/** @type {string[]} */ ...args) => git('-C', 'inner', ...args);
+  mkdirSync(join(dir, 'inner/node_modules'), { recursive: true });
+  symlinkSync(join(dir, 'node_modules/.bin'), join(dir, 'inner/node_modules/.bin'));
+  write('inner/package.json', '{ "type": "module" }\n');
+  write('inner/solo.config.js', 'export default { commitMessage: false, history: { unsigned: false } };\n');
+  git('init', '-q', '-b', 'main', 'inner');
+  git('init', '-q', '--bare', 'inner/node_modules/remote.git');
+  inner('remote', 'add', 'origin', 'node_modules/remote.git');
+  inner('config', 'user.name', 'Test');
+  inner('config', 'user.email', 'test@example.com');
+  inner('commit', '-q', '--allow-empty', '-m', 'chore: init');
+  inner('push', '-q', '-u', 'origin', 'main');
+  inner('commit', '-q', '--allow-empty', '-m', 'wip');
+  run(process.execPath, [
+    '-e',
+    `process.chdir('inner'); process.argv.push('solo', 'install'); import('${pathToFileURL(BIN).href}')`,
+  ]);
+  const { status, output } = git('push', '-u', 'origin', 'main');
+  assert.notEqual(status, 0, output);
+  assert.match(output, /isn't finished: "wip"/);
 });
 
 test('a branch that a remote has may be copied to another', () => {
