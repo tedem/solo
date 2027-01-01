@@ -1,6 +1,7 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { askGit } from './git.js';
 import { isPlain, wrongSettings } from './settings.js';
 
 /** @typedef {import('../types/index.js').SoloConfig} SoloConfig */
@@ -18,6 +19,27 @@ export const newConfig = ({ type }) => CONFIG_FILES[type === 'commonjs' ? 1 : 0]
 export const isStrict = ({ commitMessage = true }) =>
   commitMessage === true ||
   (commitMessage !== false && (commitMessage.style ?? (commitMessage.extends ? '' : 'strict')) === 'strict');
+
+/**
+ * The folder above, up to the top of the repository, that has a config. Without a look there, Solo would check nothing
+ * in a folder below it, and say that all is well.
+ *
+ * @param {string} cwd
+ */
+function configAbove(cwd) {
+  const top = askGit('rev-parse', '--show-toplevel');
+  let folder = realpathSync(cwd);
+
+  while (top && folder !== realpathSync(top) && dirname(folder) !== folder) {
+    folder = dirname(folder);
+
+    if (foundConfig(folder)) {
+      return folder;
+    }
+  }
+
+  return '';
+}
 
 /** What package.json says of its `.js` files. @param {string} cwd */
 function typeOf(cwd) {
@@ -40,6 +62,12 @@ export async function readConfig(cwd = process.cwd()) {
   const name = foundConfig(cwd);
 
   if (name === '') {
+    const above = configAbove(cwd);
+
+    if (above) {
+      throw new Error(`${foundConfig(above)} is in a folder above this one. Run Solo there: ${above}`);
+    }
+
     return {};
   }
 

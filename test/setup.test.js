@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { BIN, PACKAGE, config, dir, env, files, git, read, run, solo, write } from './repository.js';
 
 test('init adds the config, the hooks, and the prepare script', () => {
@@ -410,4 +411,19 @@ test('a CommonJS project has its config in an .mjs file', () => {
   assert.match(solo('init').output, /solo\.config\.mjs  already there/);
   write('solo.config.js', read('solo.config.mjs'));
   assert.match(solo('pre-commit').output, /Rename it to\s+solo\.config\.mjs/);
+});
+
+test('in a folder below the config, Solo says where to run', () => {
+  config('{ secrets: true }');
+  mkdirSync(join(dir, 'docs/api'), { recursive: true });
+  const below = (/** @type {string} */ command) =>
+    run(process.execPath, [
+      '-e',
+      `process.chdir('docs/api'); process.argv.push('solo', '${command}'); import('${pathToFileURL(BIN).href}')`,
+    ]);
+  const { status, output } = below('pre-commit');
+  assert.equal(status, 1);
+  assert.match(output, /solo\.config\.js is in a folder above this one\. Run Solo there:/);
+  write('docs/api/solo.config.js', 'export default { commitMessage: false };\n');
+  assert.equal(below('pre-commit').status, 0, 'a folder may have its own');
 });
