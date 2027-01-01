@@ -9,13 +9,14 @@ import { askGit, git } from './git.js';
 
 /**
  * What is checked: the index, or a commit. `diff` is for `git diff`, and `before` and `after` stand before a path on
- * each side.
+ * each side. Of a merge only what is in none of its parents counts, so its `diff` tells too much.
  *
  * @typedef {object} Source
  * @property {string[]} diff
  * @property {string} before
  * @property {string} after
  * @property {string} [commit]
+ * @property {boolean} merges
  * @property {() => string} email The author's.
  * @property {() => string[]} paths Files that are added or changed.
  * @property {() => AddedLine[]} lines
@@ -236,6 +237,7 @@ export function staged() {
     diff,
     before: 'HEAD:',
     after: ':',
+    merges: false,
     email: () => /<(.*)> \d+ [+-]\d+$/.exec(askGit('var', 'GIT_AUTHOR_IDENT'))?.[1] ?? '',
     paths: () => changedPaths(diff),
     lines: () => (read ??= readDiff(diff)).lines,
@@ -302,6 +304,7 @@ export function sourcesOf(commits) {
   return commits.map((commit, index) => {
     const [before, email] = about[index];
     const parents = before.split(' ').filter(Boolean);
+    const merges = parents.length > 1;
     // A first commit has the empty tree before it.
     const parent = () => parents[0] ?? git(['hash-object', '-t', 'tree', '--stdin'], '').trim();
     const mine = () => readFor(index).get(commit) ?? { lines: [], hides: false };
@@ -315,10 +318,30 @@ export function sourcesOf(commits) {
       },
       after: `${commit}:`,
       commit,
+      merges,
       email: () => email,
       paths: () => changed.get(commit) ?? [],
       lines: () => mine().lines,
-      hidden: () => (mine().hides ? hiddenLines([parent(), commit]) : []),
+      hidden: () =>
+        !mine().hides
+          ? []
+          : merges
+            ? hiddenInMerge(commit, parents, changed.get(commit) ?? [])
+            : hiddenLines([parent(), commit]),
     };
   });
+}
+
+/**
+ * The same for a merge: what differs from each of its parents, for Git doesn't show such a file beside several.
+ *
+ * @param {string} commit @param {string[]} parents @param {string[]} paths Files that differ from all of them.
+ */
+function hiddenInMerge(commit, parents, paths) {
+  const [first, ...others] = parents.map((parent) =>
+    hiddenLines([parent, commit]).filter(({ path }) => paths.includes(path)),
+  );
+  const seen = others.map((lines) => new Set(lines.map(({ path, line }) => `${line} ${path}`)));
+
+  return first.filter(({ path, line }) => seen.every((lines) => lines.has(`${line} ${path}`)));
 }

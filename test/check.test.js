@@ -189,6 +189,29 @@ test('check stops when the clone lacks some of the commits', () => {
   assert.match(whole.stdout, /3 commits checked/, whole.stderr);
 });
 
+test('check looks at what a merge brings of its own', () => {
+  config('{ commitMessage: false, secrets: true, conflicts: true, whitespace: true }');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  git('switch', '-q', '-c', 'feat/two');
+  write('two.txt', 'two \n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'feat: add two');
+  git('push', 'origin', 'feat/two');
+  git('switch', '-q', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add one');
+  git('merge', '-q', '--no-ff', '--no-commit', 'feat/two');
+  write('own.txt', `one\n${TOKEN}\n`);
+  write('bytes.txt', `\0\n<<<<<<< HEAD\n`);
+  git('add', '-A');
+  git('commit', '-q', '-m', "Merge branch 'feat/two'");
+  const { status, output } = solo('check', '--from', 'origin/feat/two');
+  assert.equal(status, 1);
+  assert.match(output, /Quick checks +2 problems/);
+  assert.match(output, /GitHub token in own\.txt:2, in commit [0-9a-f]{7}/);
+  assert.match(output, /conflict marker "<<<<<<<" left in bytes\.txt:2, in commit [0-9a-f]{7}/);
+});
+
 test('check finds the name of the branch in GitLab', () => {
   config('{ commitMessage: false, branch: { forks: false } }');
   withRemote();
@@ -209,4 +232,26 @@ test('check finds the name of the branch in GitLab', () => {
   const ofRequest = { CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: 'My_Branch', CI_MERGE_REQUEST_PROJECT_ID: '1' };
   assert.equal(check({ ...ofRequest, CI_MERGE_REQUEST_SOURCE_PROJECT_ID: '1' }), 1);
   assert.equal(check({ ...ofRequest, CI_MERGE_REQUEST_SOURCE_PROJECT_ID: '2' }), 0, 'a fork');
+});
+
+test('a merge that leaves a file empty hides no commit after it', () => {
+  config('{ commitMessage: false, secrets: true }');
+  withRemote();
+  write('notes.txt', 'one\ntwo\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'docs: add notes');
+  git('push', '-u', 'origin', 'main');
+  git('switch', '-q', '-c', 'feat/two');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add two');
+  git('switch', '-q', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add one');
+  git('merge', '-q', '--no-ff', '--no-commit', 'feat/two');
+  write('notes.txt', '');
+  git('commit', '-q', '-a', '-m', "Merge branch 'feat/two'");
+  write('c.txt', `one\n${TOKEN}\n`);
+  git('add', '-A');
+  git('commit', '-q', '-m', 'feat: add c');
+  const { status, output } = solo('check');
+  assert.equal(status, 1);
+  assert.match(output, /Quick checks +1 problem\n\n    ✕ GitHub token in c\.txt:2/);
 });

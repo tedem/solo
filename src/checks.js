@@ -661,6 +661,9 @@ function author(setting, source) {
 /** @type {Record<string, (setting: any, source: Source) => Found[]>} */
 const CHECKS = { secrets, conflicts, debug, todos, whitespace, fileNames, fileSize, lockfile, author, branch };
 
+/** Those for a merge, whose files were checked where they come from: Only what is new in it counts. */
+const OF_MERGE = ['secrets', 'conflicts'];
+
 /**
  * Runs the checks the config turns on, for what is staged or for a commit.
  *
@@ -668,7 +671,9 @@ const CHECKS = { secrets, conflicts, debug, todos, whitespace, fileNames, fileSi
  * @returns {{ ran: number, found: (Found & { name: string })[] }}
  */
 export function quickChecks(config, source = staged()) {
-  const on = Object.entries(CHECKS).filter(([name]) => config[/** @type {keyof SoloConfig} */ (name)]);
+  const on = Object.entries(CHECKS).filter(
+    ([name]) => config[/** @type {keyof SoloConfig} */ (name)] && (!source.merges || OF_MERGE.includes(name)),
+  );
 
   return {
     ran: on.length,

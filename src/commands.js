@@ -505,7 +505,8 @@ export async function check(args) {
   }
 
   const ofBranch = quickChecks({ branch: config.branch });
-  const ofCommits = checksOfCommits({ ...config, branch: false }, sourcesOf(commits));
+  // A merge may bring something that is in none of its parents.
+  const ofCommits = checksOfCommits({ ...config, branch: false }, sourcesOf(all));
   const ran = ofBranch.ran + ofCommits.ran;
   const found = [...ofBranch.found, ...ofCommits.found];
 
