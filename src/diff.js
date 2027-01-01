@@ -37,6 +37,11 @@ const FORM = [
   '--src-prefix=a/',
   '--dst-prefix=b/',
 ];
+/**
+ * For a merge: Without this, a file that one side renamed would be new to the other, with all that is in it. Git looks at
+ * as many files when it merges.
+ */
+const FORM_OF_MERGE = [...FORM, '--find-renames', '-l7000', '--diff-filter=ACMRT'];
 const CONFIG = ['-c', 'core.quotePath=false', '-c', 'log.showRoot=true', '-c', 'diff.relative=false'];
 
 /** What Git writes for a character in a quoted path. @type {Record<string, string>} */
@@ -285,7 +290,14 @@ export function sourcesOf(commits) {
 
     if (wanted !== group) {
       const some = commits.slice(wanted * AT_ONCE, (wanted + 1) * AT_ONCE);
-      read = new Map(logged(['--format=commit %H', '--cc', '-p', ...FORM], some).flatMap((log) => [...parse(log)]));
+      const joins = some.filter((_, place) => isMerge(wanted * AT_ONCE + place));
+      const others = some.filter((_, place) => !isMerge(wanted * AT_ONCE + place));
+      read = new Map(
+        [
+          ...(others.length > 0 ? logged(['--format=commit %H', '-p', ...FORM], others) : []),
+          ...(joins.length > 0 ? logged(['--format=commit %H', '--cc', '-p', ...FORM_OF_MERGE], joins) : []),
+        ].flatMap((log) => [...parse(log)]),
+      );
       group = wanted;
     }
 
@@ -294,6 +306,7 @@ export function sourcesOf(commits) {
   const about = logged(['--format=%P%x00%ae'], commits)
     .flatMap((log) => log.trimEnd().split('\n'))
     .map((entry) => entry.split('\0'));
+  const isMerge = (/** @type {number} */ index) => about[index][0].includes(' ');
   // A commit without such files isn't listed.
   const changed = new Map(
     logged(['--format=%x00%H', '-c', '--name-only', '--no-renames', '--diff-filter=ACMT'], commits)
@@ -305,7 +318,7 @@ export function sourcesOf(commits) {
   return commits.map((commit, index) => {
     const [before, email] = about[index];
     const parents = before.split(' ').filter(Boolean);
-    const merges = parents.length > 1;
+    const merges = isMerge(index);
     // A first commit has the empty tree before it.
     const parent = () => parents[0] ?? git(['hash-object', '-t', 'tree', '--stdin'], '').trim();
     const mine = () => readFor(index).get(commit) ?? { lines: [], hides: false };
@@ -334,14 +347,57 @@ export function sourcesOf(commits) {
 }
 
 /**
+ * The old names of files that were renamed, by their new ones. One that isn't UTF-8 can't be given to Git.
+ *
+ * @param {string} before @param {string} after
+ */
+function renamesBetween(before, after) {
+  // "R100", the old name, and the new one.
+  const parts = git([
+    ...CONFIG,
+    'diff',
+    '--find-renames',
+    '-l7000',
+    '--diff-filter=R',
+    '--name-status',
+    '-z',
+    before,
+    after,
+  ]).split('\0');
+
+  return new Map(
+    parts.flatMap((_, index) =>
+      index % 3 === 2 && !`${parts[index - 1]}${parts[index]}`.includes('\ufffd')
+        ? [/** @type {[string, string]} */ ([parts[index], parts[index - 1]])]
+        : [],
+    ),
+  );
+}
+
+/**
  * The same for a merge: what differs from each of its parents, for Git doesn't show such a file beside several.
  *
  * @param {string} commit @param {string[]} parents @param {string[]} paths Files that differ from all of them.
  */
 function hiddenInMerge(commit, parents, paths) {
-  const [first, ...others] = parents.map((parent) =>
-    hiddenLines([parent, commit]).filter(({ path }) => paths.includes(path)),
-  );
+  const [first, ...others] = parents.map((parent) => {
+    const renamed = renamesBetween(parent, commit);
+    const lines = hiddenLines([parent, commit]).filter(({ path }) => paths.includes(path));
+    const moved = new Set(lines.flatMap(({ path }) => (renamed.has(path) ? [path] : [])));
+
+    return [
+      ...lines.filter(({ path }) => !moved.has(path)),
+      // Compared with what it was there, not with nothing.
+      ...[...moved].flatMap((path) =>
+        uncovered(
+          addedLines(['--text', `${parent}:${renamed.get(path)}`, `${commit}:${path}`]).map((one) => ({
+            ...one,
+            path,
+          })),
+        ),
+      ),
+    ];
+  });
   const seen = others.map((lines) => new Set(lines.map(({ path, line }) => `${line} ${path}`)));
 
   return first.filter(({ path, line }) => seen.every((lines) => lines.has(`${line} ${path}`)));

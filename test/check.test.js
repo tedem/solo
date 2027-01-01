@@ -501,3 +501,34 @@ test('a push that replaced commits is checked, though the old ones are gone', ()
   write('.git/shallow', `${main}\n`);
   assert.match(onGitHub(ref, GONE), /isn't here\. In a CI,\s+fetch the whole\s+history/);
 });
+
+test('a merge brings nothing of its own when one side renamed the file', () => {
+  config('{ commitMessage: false, secrets: true, text: false }');
+  const lines = Array.from({ length: 30 }, (_, index) => `line ${index}\n`).join('');
+  files({ 'old.txt': lines, 'old.bin': `\0\n${lines}`, 'same.txt': `${lines}same\n` });
+  withRemote();
+  git('switch', '-q', '-c', 'feat/two');
+  git('mv', 'old.txt', 'new.txt');
+  git('mv', 'old.bin', 'new.bin');
+  git('commit', '-q', '-m', 'refactor: rename');
+  git('switch', '-q', 'main');
+  write('old.txt', `${lines}${TOKEN}\n`);
+  write('old.bin', `\0\n${lines}${TOKEN}\n`);
+  git('commit', '-q', '-a', '-m', 'feat: add token');
+  git('push', '-u', 'origin', 'main');
+  git('switch', '-q', 'feat/two');
+  assert.equal(git('merge', '-q', '--no-edit', 'main').status, 0);
+  const { status, output } = solo('check', '--from', 'origin/main');
+  assert.equal(status, 0, output);
+
+  // What the merge itself adds to them still counts.
+  write('new.txt', `${TOKEN}\n${lines}${TOKEN}\n`);
+  write('new.bin', `\0\n${TOKEN}\n${lines}${TOKEN}\n`);
+  git('commit', '-q', '-a', '--amend', '--no-edit');
+  const own = solo('check', '--from', 'origin/main').output;
+  assert.deepEqual(
+    [...own.matchAll(/token in (\S+), in/g)].map(([, place]) => place),
+    ['new.txt:1', 'new.bin:2'],
+    own,
+  );
+});
