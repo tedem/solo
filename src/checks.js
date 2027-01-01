@@ -947,7 +947,11 @@ export const LEFTOVERS = {
     except: ['*.{mjs,cjs,mts,cts}', '**/{bin,scripts}/**'],
     pattern: /\bconsole\.(?:log|debug|dir|table|trace)\(/,
   },
-  debugger: { files: SCRIPTS, pattern: /(?:^|[;{)\s])debugger\s*;|(?:^|[;{)]|\belse\b)\s*debugger\s*$/ },
+  debugger: {
+    files: SCRIPTS,
+    pattern:
+      /(?:^|[;{)\s])debugger\s*;|(?:^|[;{)]|\belse\b|(?:^|[;{}])\s*(?:do|case\b.{0,200}:|default\s*:))\s*debugger\s*(?:$|\}|\/[/*])/,
+  },
   '.only': {
     files: TESTS,
     pattern:
@@ -992,6 +996,9 @@ export const LEFTOVERS = {
   _printChanges: { files: '**/*.swift', pattern: /\bSelf\._(?:print|log)Changes\(\)/ },
 };
 
+/** Comments at the start of a line that end there, with code behind them or not. One may have begun above. */
+const CLOSED_COMMENTS = /^(?:\s*\*(?=[\s*/]).*?\*\/|\s*\*\/)?(?:\s*(?:\{?\/\*.*?\*\/\}?|<!--.*?-->|\{\{--.*?--\}\}))*/;
+
 /** A line that is a comment as a whole: What is in it doesn't run. */
 const COMMENT = /^\s*(?:\/\/|\*(?:[\s*/]|$)|\{?\/\*|\{\{--|<!--|<%#|-#)/;
 /** In these, such a line has a private name, or an attribute. */
@@ -1021,11 +1028,12 @@ function debug(setting, source) {
   });
 
   return source.lines().flatMap(({ path, line, text }) => {
+    const code = text.replace(CLOSED_COMMENTS, '');
     const kind =
       !ignored(path) &&
       !text.includes(ALLOW) &&
-      !isComment(path, text) &&
-      kinds.find(({ pattern, fits }) => fits(path) && text.search(pattern) !== -1);
+      !isComment(path, code) &&
+      kinds.find(({ pattern, fits }) => fits(path) && code.search(pattern) !== -1);
 
     return kind
       ? [

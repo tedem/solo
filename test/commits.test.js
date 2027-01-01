@@ -1068,6 +1068,46 @@ test('leftovers of more languages and forms stay out of a commit', () => {
   assert.deepEqual(found('a.jsx', ['{/* console.log(x) */}', 'Open the debugger', '#log() { console.log(1) }']), [3]);
   assert.deepEqual(found('a.js', ['debugger', 'if (a) debugger', 'if (a) debugger;', ' * console.log(a)']), [1, 2, 3]);
   assert.deepEqual(
+    found('b.js', [
+      '  case 1: debugger',
+      '  default: debugger',
+      'do debugger',
+      'Open: debugger',
+      'What to do: debugger',
+    ]),
+    [1, 2, 3],
+  );
+  assert.deepEqual(
+    found('b.jsx', [
+      '{/* a */}{console.log(x)}',
+      '/* a */ console.log(x)',
+      '/* console.log(x) */ foo()',
+      '{/* a */}{/* console.log(x) */}',
+      '/* console.log(x)',
+      '{/* a */ console.log(x)}',
+      '*/ console.log(x)',
+      ' * the end */ console.log(x)',
+      ' * console.log(x) */',
+      ' * console.log(x)',
+    ]),
+    [1, 2, 6, 7, 8],
+  );
+  assert.deepEqual(
+    found('c.js', [
+      'case 1: debugger // stop',
+      'if (a) debugger // stop',
+      'switch (a) { case 1: debugger }',
+      'if (a) { debugger }',
+      '// Open: debugger // here',
+    ]),
+    [1, 2, 3, 4],
+  );
+  assert.deepEqual(
+    found('a.blade.php', ['{{-- a --}} @dd($x)', '<!-- a --> @dump($x)', '{{-- @dd($x) --}}', '<!-- @dd($x) -->']),
+    [1, 2],
+  );
+  assert.deepEqual(found('a.vue', ['<!-- a --> {{ console.log(x) }}', '<!-- console.log(x) -->']), [1]);
+  assert.deepEqual(
     found('a_spec.rb', [
       "fit 'a' do",
       "it 'a' do",
