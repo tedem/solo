@@ -276,6 +276,129 @@ function secrets(setting, source) {
   return found;
 }
 
+const SCRIPT = /\.(?:[cm]?[jt]sx?|vue|svelte|go|snap)$/;
+
+/**
+ * What opens a comment or a text of several lines, and what closes it. Some do so only in the files named.
+ *
+ * @type {Record<string, { closes: string, files?: RegExp }>}
+ */
+const BLOCKS = {
+  '/*': { closes: '*/' },
+  '"""': { closes: '"""' },
+  "'''": { closes: "'''" },
+  '`': { closes: '`', files: SCRIPT },
+  '<!--': { closes: '-->' },
+  '=begin': { closes: '\n=end' },
+  '--[[': { closes: ']]', files: /\.lua$/ },
+  '#[[': { closes: ']]', files: /(?:\.cmake|CMakeLists\.txt)$/ },
+  '{-': { closes: '-}', files: /\.(?:hs|elm|purs)$/ },
+  '<#': { closes: '#>', files: /\.psm?1$/ },
+  '(*': { closes: '*)', files: /\.(?:mli?|fsi?|fsx|pas)$/ },
+};
+/** A glob, such as `src/**`, opens none. Texts like the one after `<<EOF` end with their own word. */
+const OPENS =
+  /(?<![^\s;{}(),])\/\*|"{3}|'{3}|`|<!--|^=begin\b|--\[\[|#\[\[|\{-|<#|\(\*|<<[-~<]?[ \t]*(?:["'\\](?<quoted>\w+)|(?<word>[A-Za-z_]\w*))["']?/gm;
+/** What opens nothing, whatever is in it: a comment to the end of the line, a text on one line, and a sign in a pattern. */
+const PASSED = /\/\/.*|"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|[\\/]`/;
+const OPENS_IN_SCRIPT = new RegExp(`${PASSED.source}|${OPENS.source}`, 'gm');
+const SHELL = /\.(?:sh|bash|zsh|ksh)$|(?:^|\/)[^.]+$/;
+
+/** The comments and texts of several lines in a file, each from where it begins to where it ends. @param {string} path @param {string} text */
+function blocksOf(path, text) {
+  /** @type {[number, number][]} */
+  const blocks = [];
+  const open = new RegExp(SCRIPT.test(path) ? OPENS_IN_SCRIPT : OPENS);
+  /** What is closed nowhere below, so as not to look for it again. */
+  const never = new Set();
+
+  for (let found = open.exec(text); found; found = open.exec(text)) {
+    const { quoted, word = quoted } = found.groups ?? {};
+    const block = BLOCKS[found[0]];
+    const closes = word ?? block?.closes;
+
+    // A word in lowercase is one only in the shell: Elsewhere, `1<<n` moves bits.
+    if (
+      !closes ||
+      never.has(closes) ||
+      (block?.files && !block.files.test(path)) ||
+      (!quoted && word && !/^[A-Z_]/.test(word) && !SHELL.test(path))
+    ) {
+      continue;
+    }
+
+    const start = open.lastIndex;
+    // A text in the shell or in PHP ends with the word it began with, on a line of its own.
+    // In PHP, more may follow.
+    const ends = path.endsWith('.php') ? '\\b' : '[ \\t]*[;),]*\\r?(?:\\n|$)';
+    const last = word && new RegExp(`\\n[ \\t]*${word}${ends}`, 'g');
+    const end = last ? ((last.lastIndex = start), last.exec(text)?.index ?? -1) : text.indexOf(closes, start);
+
+    if (end < 0) {
+      never.add(closes);
+    } else {
+      blocks.push([start, end]);
+      open.lastIndex = end + closes.length;
+    }
+  }
+
+  return blocks;
+}
+
+/** A heading as long as a line of seven signs at most. */
+const TITLE = /^(?=.*\p{L})[^\s*]\P{M}{0,6}$/u;
+
+/**
+ * The lines of seven signs that belong to a heading in the comment of a program, below or above it, by their numbers.
+ *
+ * @param {string} path @param {string} text
+ */
+function underlinesOf(path, text) {
+  const lines = text.split('\n');
+  const isTitle = (/** @type {string | undefined} */ line) => TITLE.test((line ?? '').trim().replace(/\p{M}/gu, ''));
+  const found = new Set();
+  const blocks = blocksOf(path, text);
+  let at = 0;
+  let next = 0;
+
+  for (const [index, row] of lines.entries()) {
+    while (next < blocks.length && blocks[next][1] < at) {
+      next += 1;
+    }
+
+    const start = blocks[next]?.[0] ?? Infinity;
+
+    if (/^={7}\r?$/.test(row) && start <= at) {
+      // The title may stand beside what opens the comment, such as `/** Example`.
+      const line = at - (lines[index - 1]?.length ?? 0) - 1;
+      const above = start > line ? text.slice(start, at).replace(/^\*+/, '') : text.slice(line, at);
+
+      if (isTitle(above) || (/^={7}\r?$/.test(lines[index + 2] ?? '') && isTitle(lines[index + 1]))) {
+        found.add(index + 1);
+      }
+    }
+
+    at += row.length + 1;
+  }
+
+  return found;
+}
+
+/** Texts, in which a row of signs may underline a heading, or be a table. */
+const isText = (/** @type {string} */ path) =>
+  /\.(?:md|mdx|mdc|markdown|mdown|mkdn?|qmd|rmd|livemd|rst|txt|text|adoc|asciidoc|org|tex|textile)$|(?:^|\/)(?:readme|licen[cs]e|copying|notice|changelog|changes|history|news|authors|contributors|contributing|credits|maintainers|install|todo)$/i.test(
+    path,
+  );
+
+/** What a file holds. Nothing for a name that isn't UTF-8, which can't be given to Git. @param {string} name */
+function contentOf(name) {
+  try {
+    return git(['show', name]);
+  } catch {
+    return '';
+  }
+}
+
 /** @param {true | import('../types/index.js').IgnoreConfig} setting @param {Source} source @returns {Found[]} */
 function conflicts(setting, source) {
   const ignored = matcher(settings(setting).ignore);
@@ -284,9 +407,26 @@ function conflicts(setting, source) {
   // Among bytes, one sign may stand seven times by chance; a conflict has both.
   const both = (/** @type {string} */ path) =>
     ['<', '>'].every((sign) => hidden.some((one) => one.path === path && one.text.startsWith(sign)));
-  const left = [...source.lines().filter(marked), ...hidden.filter(({ path, plain }) => plain || both(path))];
+  const lines = source.lines();
+  /** @type {Map<string, Set<number>>} */
+  const underlines = new Map();
+  const isUnderline = (/** @type {AddedLine} */ { path, line }) => {
+    const known = underlines.get(path) ?? underlinesOf(path, contentOf(source.after + path));
+    underlines.set(path, known);
+    return known.has(line);
+  };
+  // What is left when only a part was taken out.
+  const halfSolved = (/** @type {AddedLine} */ one) =>
+    /^(?:\|{7}(?: |\r?$)|={7}\r?$)/.test(one.text) &&
+    !isText(one.path) &&
+    !ignored(one.path) &&
+    !(one.text.startsWith('=') && isUnderline(one));
+  const left = [...lines.filter((one) => marked(one)), ...hidden.filter(({ path, plain }) => plain || both(path))];
+  // In a whole conflict, the two ends say it all.
+  const whole = new Set(left.map(({ path }) => path));
+  const rest = lines.filter((one) => !whole.has(one.path) && halfSolved(one));
 
-  return left.map(({ path, line, text }) => ({
+  return [...left, ...rest].map(({ path, line, text }) => ({
     text: `conflict marker "${text.slice(0, 7)}" left in ${path}:${line}`,
   }));
 }

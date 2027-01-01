@@ -703,3 +703,67 @@ test('a password is found in more places, and what is public is none', () => {
     [],
   );
 });
+
+test('a conflict that is half solved is found, and a heading is none', () => {
+  config('{ conflicts: true }');
+  const found = (/** @type {string} */ path, /** @type {string} */ text) => {
+    write(path, text);
+    git('add', path);
+    const { output } = solo('pre-commit');
+    git('rm', '-q', '-f', path);
+    return [...output.matchAll(/marker "(.)\1{6}" left/g)].map(([, sign]) => sign).join('');
+  };
+  assert.equal(found('a.js', 'one();\n=======\ntwo();\n'), '=');
+  assert.equal(found('a.js', '||||||| 1a2b3c4\none();\n'), '|');
+  assert.equal(found('a.js', '<<<<<<< HEAD\none();\n=======\ntwo();\n>>>>>>> other\n'), '<>', 'the ends say it all');
+  assert.equal(found('a.py', '"""\nExample\n=======\n"""\n'), '');
+  assert.equal(found('a.py', '/*\nNode.js\n=======\n*/\n'), '');
+  assert.equal(found('a.py', '/*\n=======\nInstall\n=======\n*/\n'), '');
+  const headings = [
+    '/* Example\n=======\n*/',
+    '/*\nUsage:\n=======\n*/',
+    'a = `\nfoo (x)\n=======\n`',
+    '/*\n\u092A\u0930\u093F\u091A\u092F\n=======\n*/',
+  ];
+  headings.forEach((text) => assert.equal(found('a.js', text), '', text));
+  assert.equal(found('a.py', `${'"'.repeat(3)}Example\n=======\n${'"'.repeat(3)}\n`), '');
+  assert.equal(found('a.sh', 'cat <<EOF\nInstall\n=======\nEOF\n'), '');
+  assert.equal(found('a.js', '/* One */\nfoo()\n=======\nbar()\n'), '=', 'below a comment');
+  assert.equal(found('b.sh', "cat << 'EOF' > x\nInstall\n=======\nEOF\n"), '');
+  assert.equal(found('a.js', "glob('src/**/*.js');\nfoo\n=======\nbar\n/* b */\n"), '=', 'a glob opens no comment');
+  assert.equal(found('a.js', '/*\nb: 1\n*/\n{\n  },\n=======\n'), '=', 'below a closed one');
+  assert.equal(
+    found('a.c', '/**********/\n/* Setup  */\n/**********/\n#endif\n=======\nb();\n/* b */\n'),
+    '=',
+    'a box of stars',
+  );
+  assert.equal(found('b.js', 'a.replace(/`/g);\nfoo();\n=======\nb(`x`);\n'), '=', 'a sign in a pattern');
+  assert.equal(found('c.js', '// The ` sign\nfoo();\n=======\nb(`x`);\n'), '=', 'a sign in a comment');
+  const more = {
+    'a.css': '/** Example\n=======\n*/',
+    'a.test.js.snap': 'exports[`a 1`] = `\n"\nUsage:\n=======\n"\n`;',
+    'a.php': 'echo sprintf(<<<TXT\nUsage:\n=======\nTXT, $a);',
+    'a.lua': '--[[\nExample\n=======\n]]',
+    'a.hs': '{-\nExample\n=======\n-}',
+    'a.ps1': '<#\nExample\n=======\n#>',
+    'a.ml': '(*\nExample\n=======\n*)',
+    'a.cmake': '#[[.rst:\nFindFoo\n=======\n]]',
+    'c.sh': 'cat <<eof\nInstall\n=======\neof',
+  };
+  Object.entries(more).forEach(([path, text]) => assert.equal(found(path, `${text}\n`), '', path));
+  assert.equal(found('a.cpp', 'int a = 1 << MAX;\nfoo\n=======\nbar\n'), '=', 'a shift opens no text');
+  assert.equal(found('a.yml', 'on:\n=======\n'), '=');
+  assert.equal(found('Dockerfile', 'RUN a\n=======\nRUN b\n'), '=');
+  assert.equal(found('a.qmd', 'Introduction\n=======\n'), '');
+  assert.equal(found('a.textile', 'Introduction\n=======\n'), '');
+  assert.equal(found('2:30.js', 'foo()\n=======\n'), '=', 'a name that looks like a stage');
+  // Only the line below the title is new.
+  write('b.py', '/*\nInstall\n======\n*/\n');
+  git('add', 'b.py');
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  assert.equal(found('b.py', '/*\nInstall\n=======\n*/\n'), '');
+  assert.equal(found('a.rb', 'run\nend\n=======\nstop\n'), '=', 'the end of a block is no title');
+  assert.equal(found('a.md', 'A title\n=======\n'), '');
+  assert.equal(found('README', 'A title\n=======\n'), '');
+  assert.equal(found('a.js', '// ========\n'), '');
+});

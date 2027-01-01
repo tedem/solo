@@ -202,6 +202,8 @@ The hook of a commit can be skipped, and `git rebase`, `git cherry-pick`, and so
 
 Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, such as `your-password-here`, pass, and so do keys that are made to be seen, such as `pk_live_...`. A password made of words, such as `sunshine2024`, passes too, and so may a short random one: It doesn't replace care.
 
+`conflicts` also finds a conflict that is half solved, with only `=======` or `|||||||` left. In texts, such as Markdown, these may be a heading or a table, and pass, and so does a heading of up to seven letters in a comment or a text of several lines in a program.
+
 `debug` looks for these, and passes a line that is a comment as a whole:
 
 | Files                               | Leftovers                                                                                                                                                 |
