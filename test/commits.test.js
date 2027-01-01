@@ -586,3 +586,41 @@ test('a file shown as binary is read whatever its name and the folder of Solo', 
   execFileSync('git', ['update-index', '-z', '--add', '--index-info'], { cwd: dir, env, input: entry });
   assert.match(solo('pre-commit').output, /GitHub token in na.+ve\.bin:2/);
 });
+
+test('what is public is no password', () => {
+  config('{ secrets: true }');
+  const random = ['Kx9vQ2', 'mLp7Rt'].join('');
+  const lines = (/** @type {string[]} */ texts) => {
+    write('a.txt', `${texts.join('\n')}\n`);
+    git('add', 'a.txt');
+    return [...solo('pre-commit').output.matchAll(/in\s+a\.txt:(\d+)/g)].map(([, line]) => Number(line));
+  };
+  assert.deepEqual(
+    lines([
+      `const apiKey = 'pk_live_${random}';`,
+      `"password": "ENC[AES256_GCM,data:${random}]"`,
+      `encryption_key = "arn:aws:kms:eu-west-1:1a2b3c4d5e:key/1a2b3c4d5e6f"`,
+      'secret: my-app-k8s-tls-v2',
+      'secret: my-app-tls-7d9f8b6c5d',
+      '<assemblyIdentity name="System.Web.Mvc" publicKeyToken="31bf3856ad364e35" />',
+      "password: '^[A-Za-z0-9!@#$%^&*]{8,64}$',",
+      "password: '^(?=.*[a-z])(?=.*[0-9]).{8,}$',",
+      `token = 'NPM_V2_E2E_TOKEN'`,
+      'private_key: certs/v1a2b3/server.pem',
+      `"nextPageToken": "${random}"`,
+      `token = "2024-08-06T00:00:00Z"`,
+      `bypass = '${random}'`,
+      `password = '#first&second=third'`,
+      'GET https://api.acme.io/x?access_token=ACCESS_TOKEN&openid=OPENID&lang=zh_CN',
+      `secret: "My%20Secret%20Name"`,
+      'token = Foo$Bar$Baz.INSTANCE',
+      'Refresh token: fixed in commit: 9f8e7d6c5b4a',
+      `case .token: return sha == "a1b2c3d4e5f6"`,
+      `<password>{${random}}</password>`,
+      `<password>ENC(${random})</password>`,
+      'signing_key: 5DE3E0509C47EA3CF04A42D34AEE18F83AFDEB23',
+      'a=1;password=this.$el1a2b3c4d.value,b=2',
+    ]),
+    [],
+  );
+});

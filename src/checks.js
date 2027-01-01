@@ -37,9 +37,9 @@ const SECRET_FILES = [
 ];
 const SECRET_FILES_FINE = ['.env.example', '.env.*.example', '.env.sample', '.env.dist', '.env.template'];
 
-/** What stands where a password goes, and is none: filled in later, or made up for an example. */
+/** What stands where a password goes, and is none: filled in later, made up for an example, or a rule for one. */
 const NO_SECRET =
-  /^\$|\$[{(]|\{\{|#\{|%[({]|[<>]|\*{3}|\.{3}|x{4}|:\/\/|your|example|change|placeholder|dummy|fake|sample|redacted|test/i;
+  /^\$|\$[{(]|\{\{|#\{|%[({]|[<>]|\*{3}|\.{3}|x{4}|:\/\/|your|example|change|placeholder|dummy|fake|sample|redacted|test|\(\?[=!]|\[a-z/i;
 
 /** Passwords that stand for one in an address. */
 const PLAIN = /^(?:pass(?:word|wd)?|pwd|pw|secret|token|root|admin|user(?:name)?|postgres|guest|x+|%s)$/i;
@@ -51,8 +51,34 @@ const THIS_COMPUTER = /^(?:localhost|.+\.localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0
 /** Names that RFC 2606 keeps for examples, so nobody has a server there. */
 const NO_HOST = /^(?:.+\.)?example\.(?:com|net|org)$|\.(?:example|test|invalid)$/i;
 
-/** Where a key is, in place of the key: `/etc/ssl/app.pem`. */
-const KEY_FILE = /^(?:~|\.{1,2})?\/[\w./-]+\.[a-z]{2,10}$/i;
+/** Where a key is, in place of the key: `/etc/ssl/app.pem`, `C:\\keys\\app.pem`, or `certs/app.pem`. */
+const KEY_FILE =
+  /^(?:(?:~|\.{1,2}|[a-z]:)?[\\/][\w.\\/-]+\.[a-z]{2,10}|[\w.-]+[\\/][\w.\\/-]+\.(?:pem|key|crt|cer|p8|p12|pfx|json|ya?ml|txt))$/i;
+
+/** What is made to be seen, or can't be read: keys for a browser, an encrypted value, the place of a key, and a time. */
+const PUBLIC =
+  /^(?:pk_(?:live|test)_|sb_publishable_|phc_|ENC[[(]|\{[A-Za-z0-9+/=]+\}$|arn:|sha\d+:|\d{4}-\d\d-\d\dT\d)/;
+
+/** A part of a name: a word, a version, a number, or something as short as `k8s`. */
+const NAME_PART = /^(?:[a-z]+\d{0,2}|\d{1,4}|[a-z\d]{1,3})$/i;
+
+/**
+ * The name of a variable, or of something in a cluster, such as `NPM_E2E_TOKEN` and `my-app-tls-v2`. Kustomize puts a
+ * hash behind it, made of these signs alone.
+ *
+ * @param {string} value
+ */
+function isName(value) {
+  const parts = (/^[A-Z][A-Z\d_]+$/.test(value) ? value : value.replace(/-[bcdfghkmt2456789]{10}$/, '')).split(
+    /^[A-Z]/.test(value) ? '_' : '-',
+  );
+
+  return (
+    (/^[A-Z][A-Z\d_]+$/.test(value) || /^[a-z][a-z\d-]+$/.test(value)) &&
+    parts.every((part) => NAME_PART.test(part)) &&
+    parts.filter((part) => /^[a-z]{3,}$/i.test(part)).length > 1
+  );
+}
 
 /** Whether an address such as `postgres://name:password@host` has a password in it. @param {string} text */
 const hasAddress = (text) =>
@@ -66,9 +92,12 @@ const hasAddress = (text) =>
       !NO_SECRET.test(password),
   );
 
-/** A name that says its value is secret, and the value: in quotes, or alone to the end of the line as in YAML. */
+/**
+ * A name that says its value is secret, and the value: in quotes, or alone to the end of the line as in YAML.
+ * The token of the next page is none, nor that of a public key in .NET.
+ */
 const NAMED =
-  /(?:passwords?|passwd|pwd|passphrase|secret|token|(?:api|access|secret|private|auth|encryption)[_-]?key)["'`]?\]?(?:[ \t]*:[ \t]*\w+)?[ \t]*(?:=>|:=|={1,3}|:)[ \t]*(?:(["'`])([^\s"'`]{12,500})\1|([^\s"'`,;()[\]{}]{12,500})[ \t]*$)/gi;
+  /(?:passwords?|passwd|pwd|passphrase|secret|(?<!(?:(?:next|prev|previous)[_-]?page|public[_-]?key)[_-]?)token|(?:api|access|secret|private|auth|encryption)[_-]?key)["'`]?\]?(?:[ \t]*:[ \t]*\w+)?[ \t]*(?:=>|:=|={1,3}|:)[ \t]*(?:(["'`])([^\s"'`]{12,500})\1|([^\s"'`,;()[\]{}]{12,500})[ \t]*$)/gi;
 
 /**
  * Whether a text looks made by chance: letters and digits mixed, not words with a number after them, such as
@@ -92,7 +121,7 @@ const hasNamed = (text) =>
   [...text.matchAll(NAMED)].some(([, , quoted, bare]) => {
     const value = quoted ?? bare;
 
-    return !NO_SECRET.test(value) && !KEY_FILE.test(value) && looksRandom(value);
+    return ![NO_SECRET, KEY_FILE, PUBLIC].some((none) => none.test(value)) && !isName(value) && looksRandom(value);
   });
 
 /** @type {Record<string, RegExp | ((text: string) => boolean)>} */

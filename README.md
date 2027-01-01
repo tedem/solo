@@ -200,7 +200,7 @@ The hook of a commit can be skipped, and `git rebase`, `git cherry-pick`, and so
 | `address with password` | `postgres://name:password@host`, unless the host is this computer or one for examples, such as `example.com`  |
 | `password or key`       | A value that looks random, given to a name that ends in `password`, `secret`, `token`, `api_key`, or the like |
 
-Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, such as `your-password-here`, pass. So does a password made of words, such as `sunshine2024`: It doesn't replace care.
+Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, such as `your-password-here`, pass, and so do keys that are made to be seen, such as `pk_live_...`. A password made of words, such as `sunshine2024`, passes too, and so may a short random one: It doesn't replace care.
 
 `debug` looks for these, and passes a line that is a comment as a whole:
 
