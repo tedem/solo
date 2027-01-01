@@ -40,19 +40,38 @@ export function withoutConflicts(message) {
 }
 
 /**
+ * Whether the comments that Git writes for an editor are there. They hold the state of the repository, which begins as
+ * `git status` does, in the language of the person. Lines that only start with the sign may be a person's own.
+ *
+ * @param {string[]} lines @param {string} sign
+ */
+function hasTemplate(lines, sign) {
+  if (!lines.some((line) => line.trimEnd() === sign.trimEnd())) {
+    return false;
+  }
+
+  const plain = ['--no-optional-locks', '-c', 'color.status=false', '-c', 'status.displayCommentPrefix=false'];
+  const [state] = askGit(...plain, 'status', '--long', '--untracked-files=no', '--ignore-submodules=all').split('\n');
+
+  return state !== '' && lines.includes(`${sign} ${state}`);
+}
+
+/**
  * The message in a file of Git, without the lines Git will take out. It keeps those with a "#" when nobody edits the
- * message, as with `git commit -m`: They are part of it then. For a hook, the editor is ":" in that case.
+ * message, as with `git commit -m`: They are part of it then. For a hook, the editor is ":" in that case. A person may
+ * have named that one too, and then Git's own comments are there.
  *
  * @param {string} file
  */
 export function writtenMessage(file) {
-  const edits = process.env.GIT_EDITOR !== ':';
-  const set = askGit('config', 'commit.cleanup');
-  const mode = set && set !== 'default' ? set : edits ? 'strip' : 'whitespace';
   const sign = commentSign();
   const lines = readFileSync(file, 'utf8').split('\n');
-  const end = edits ? lines.indexOf(`${sign} ${SCISSORS}`) : -1;
-  const kept = end === -1 ? lines : lines.slice(0, end);
+  const cut = lines.indexOf(`${sign} ${SCISSORS}`);
+  const above = cut === -1 ? lines : lines.slice(0, cut);
+  const edits = process.env.GIT_EDITOR !== ':' || hasTemplate(lines, sign);
+  const set = askGit('config', 'commit.cleanup');
+  const mode = set && set !== 'default' ? set : edits ? 'strip' : 'whitespace';
+  const kept = edits ? above : lines;
 
   return withoutConflicts((mode === 'strip' ? kept.filter((line) => !line.startsWith(sign)) : kept).join('\n'));
 }

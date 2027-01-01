@@ -204,7 +204,25 @@ test('lines with "#" count when Git keeps them', () => {
   assert.equal(other.status, 0, other.output);
   git('config', 'commit.cleanup', 'whitespace');
   assert.notEqual(git('commit', '--allow-empty', '-e', '-m', 'chore: add one', '-m', long).status, 0);
+  git('config', '--unset', 'commit.cleanup');
+
+  // Someone may name ":" as the editor too, and Git then adds its comments all the same.
+  env.GIT_EDITOR = ':';
+  write('a.txt', `${'word '.repeat(30)}\n`);
+  git('add', '-f', 'a.txt');
+  const own = git('commit', '--verbose', '-e', '-m', 'chore: add two', '-m', long.replace('#', ';'));
+  const empty = git('commit', '--allow-empty', '-e', '-m', 'chore: add three', '-m', long.replace('#', ';'));
+  const kept = git('commit', '--allow-empty', '-m', 'chore: add four', '-m', long.replace('#', ';'));
   delete env.GIT_EDITOR;
+  git('config', '--unset', 'core.commentChar');
+
+  for (const message of ['#', '#\n# Totally Bad Subject.', `chore: add five\n\n# One\n#\n${long}`]) {
+    assert.notEqual(git('commit', '--allow-empty', '-m', message).status, 0, message);
+  }
+
+  assert.equal(own.status, 0, own.output);
+  assert.equal(empty.status, 0, empty.output);
+  assert.notEqual(kept.status, 0, 'without an editor the lines stay');
 });
 
 test('a name in `COMMIT_SKIP` that is no rule is said', () => {
