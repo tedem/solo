@@ -188,3 +188,25 @@ test('check stops when the clone lacks some of the commits', () => {
   const whole = check();
   assert.match(whole.stdout, /3 commits checked/, whole.stderr);
 });
+
+test('check finds the name of the branch in GitLab', () => {
+  config('{ commitMessage: false, branch: { forks: false } }');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  git('checkout', '-q', '--detach');
+  const check = (/** @type {Record<string, string>} */ more) => {
+    Object.assign(env, more);
+
+    try {
+      return solo('check').status;
+    } finally {
+      Object.keys(more).forEach((name) => delete env[name]);
+    }
+  };
+
+  assert.equal(check({ CI_COMMIT_BRANCH: 'My_Branch' }), 1);
+  assert.equal(check({ CI_COMMIT_BRANCH: 'feat/two' }), 0);
+  const ofRequest = { CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: 'My_Branch', CI_MERGE_REQUEST_PROJECT_ID: '1' };
+  assert.equal(check({ ...ofRequest, CI_MERGE_REQUEST_SOURCE_PROJECT_ID: '1' }), 1);
+  assert.equal(check({ ...ofRequest, CI_MERGE_REQUEST_SOURCE_PROJECT_ID: '2' }), 0, 'a fork');
+});

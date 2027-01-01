@@ -468,22 +468,44 @@ function inWorkspace() {
   }
 }
 
-/** Whether GitHub runs this for a pull request from a fork, whose branch goes away on merging. */
+/** Whether GitHub or GitLab runs this for a pull request from a fork, whose branch goes away on merging. */
 function isFromFork() {
+  const { CI_MERGE_REQUEST_SOURCE_PROJECT_ID: source, CI_MERGE_REQUEST_PROJECT_ID: target } = process.env;
+
+  if (source && target) {
+    return source !== target;
+  }
+
   const { GITHUB_EVENT_PATH: path } = process.env;
   const { pull_request: found } = path ? JSON.parse(readFileSync(path, 'utf8')) : {};
 
   return Boolean(found?.base?.repo) && found.head?.repo?.full_name !== found.base.repo.full_name;
 }
 
+/** The branch that the commits here are for, or an empty string. */
+function currentBranch() {
+  // On a pull request GitHub checks out a commit of its own, on no branch, and GitLab does so every time.
+  const {
+    GITHUB_HEAD_REF: onGitHub = '',
+    CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: ofMergeRequest,
+    CI_COMMIT_BRANCH: onGitLab,
+  } = process.env;
+
+  return (
+    (inWorkspace() ? onGitHub : '') ||
+    askGit('symbolic-ref', '--quiet', '--short', 'HEAD') ||
+    onGitHub ||
+    ofMergeRequest ||
+    onGitLab ||
+    ''
+  );
+}
+
 /** @param {true | import('../types/index.js').BranchConfig} setting @returns {Found[]} */
 function branch(setting) {
   const { allow = BRANCHES, add = [], words, forks = true } = settings(setting);
 
-  // On a pull request GitHub checks out a commit of its own, on no branch.
-  const { GITHUB_HEAD_REF: ofPullRequest = '' } = process.env;
-  const name =
-    (inWorkspace() ? ofPullRequest : '') || askGit('symbolic-ref', '--quiet', '--short', 'HEAD') || ofPullRequest;
+  const name = currentBranch();
   const isOne = (/** @type {(string | RegExp)[]} */ patterns) =>
     patterns.some((pattern) =>
       pattern instanceof RegExp ? name.search(pattern) !== -1 : picomatch.isMatch(name, pattern),
