@@ -587,14 +587,37 @@ test('a file shown as binary is read whatever its name and the folder of Solo', 
   assert.match(solo('pre-commit').output, /GitHub token in na.+ve\.bin:2/);
 });
 
-test('what is public is no password', () => {
+test('a password is found in more places, and what is public is none', () => {
   config('{ secrets: true }');
   const random = ['Kx9vQ2', 'mLp7Rt'].join('');
+  const signs = ['kXv!Qm', '@LpTz&Rw'].join('');
   const lines = (/** @type {string[]} */ texts) => {
     write('a.txt', `${texts.join('\n')}\n`);
     git('add', 'a.txt');
     return [...solo('pre-commit').output.matchAll(/in\s+a\.txt:(\d+)/g)].map(([, line]) => Number(line));
   };
+  const secret = [
+    `DB_PASSWORD=${random} # production`,
+    `DB_PASS=${random}`,
+    `SECRET_KEY_BASE: ${random}`,
+    `define('DB_PASSWORD', '${random}');`,
+    `const token = process.env.TOKEN || '${random}';`,
+    `const token = process.env['TOKEN'] ?? '${random}';`,
+    `token = os.getenv("API_TOKEN", "${random}")`,
+    `<db_password>${random}</db_password>`,
+    `Server=db;User Id=app;Password=${random};Encrypt=True`,
+    `const password: string | undefined = '${random}';`,
+    `password: Optional[str] = "${random}"`,
+    `const password = '${signs}';`,
+    `password=${random}\r`,
+    `FB_PAGE_TOKEN=${random}`,
+    `api_key: ${['acme-prod', 'k3v9q7x2q9'].join('-')}`,
+    `API_KEY=${['X7K2P9QA', '3B8D1F6Z'].join('_')}`,
+  ];
+  assert.deepEqual(
+    lines(secret),
+    secret.map((_, index) => index + 1),
+  );
   assert.deepEqual(
     lines([
       `const apiKey = 'pk_live_${random}';`,

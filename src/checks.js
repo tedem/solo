@@ -92,20 +92,40 @@ const hasAddress = (text) =>
       !NO_SECRET.test(password),
   );
 
-/**
- * A name that says its value is secret, and the value: in quotes, or alone to the end of the line as in YAML.
- * The token of the next page is none, nor that of a public key in .NET.
- */
-const NAMED =
-  /(?:passwords?|passwd|pwd|passphrase|secret|(?<!(?:(?:next|prev|previous)[_-]?page|public[_-]?key)[_-]?)token|(?:api|access|secret|private|auth|encryption)[_-]?key)["'`]?\]?(?:[ \t]*:[ \t]*\w+)?[ \t]*(?:=>|:=|={1,3}|:)[ \t]*(?:(["'`])([^\s"'`]{12,500})\1|([^\s"'`,;()[\]{}]{12,500})[ \t]*$)/gi;
+/** A name that says its value is secret. The token of the next page is none, nor that of a public key in .NET. */
+const NAME =
+  '(?:passwords?|passwd|(?<=[_-])pass|pwd|passphrase|secret|(?<!(?:(?:next|prev|previous)[_-]?page|public[_-]?key)[_-]?)token|credentials?|(?:api|access|secret|private|auth|encryption)[_-]?key(?:[_-]base)?)';
+const QUOTED = '(?<quote>["\'`])(?<value>[^\\s"\'`]{12,500})\\k<quote>';
+/** A type between a name and its value: `string | undefined`, `Optional[str]`. */
+const TYPE =
+  '[ \\t]*:[ \\t]*&?[\\w.]+(?:[<[][\\w<>[\\], .|]{0,40}[>\\]])?\\??(?:[ \\t]*\\|[ \\t]*[\\w.]+){0,4}[ \\t]*=(?![=>])';
+
+/** Where a value stands that a name says is secret. */
+const NAMED = [
+  // In quotes, or alone to the end of the line or a comment, as in YAML.
+  `${NAME}["'\`]?\\]?(?:(?:[ \\t]*:[ \\t]*\\w+)?[ \\t]*(?:=>|:=|={1,3}|:)|${TYPE})[ \\t]*(?:${QUOTED}|(?<bare>[^\\s"'\`,;()[\\]{}]{12,500})(?=[ \\t\\r]*$|[ \\t]+#))`,
+  // In place of one that isn't set.
+  `${NAME}["'\`]?[\\])]?[ \\t]*(?:\\|\\||\\?\\?)[ \\t]*${QUOTED}`,
+  `\\b(?:define|getenv|env)\\([ \\t]*["']\\w*${NAME}["'][ \\t]*,[ \\t]*${QUOTED}`,
+  `<(?:[\\w.-]*[_.-])?${NAME}>(?<value>[^<\\s]{12,500})</`,
+  // Among other parts, as .NET and Azure connect.
+  `(?:^|["'\`;])(?=[^"'\`]{0,300}\\b(?:server|data source|host|endpoint|accountname|user id|uid|database|initial catalog)=)(?:[^"'\`]{0,300};)?[ ]*(?:password|pwd|accountkey|sharedaccesskey)=(?<value>[^\\s;"'\`(),%]{12,500})(?=[;"'\`]|$)`,
+].map((pattern) => new RegExp(pattern, 'gi'));
 
 /**
  * Whether a text looks made by chance: letters and digits mixed, not words with a number after them, such as
- * `refreshTokenV2`.
+ * `refreshTokenV2`. Signs between letters do it too, when they are of more than one kind.
  *
- * @param {string} value
+ * @param {string} value @param {boolean} quoted Without quotation marks, it may be code.
  */
-function looksRandom(value) {
+function looksRandom(value, quoted) {
+  // `%20` and `%s` are no signs of a password.
+  const signs = value.replace(/%(?:[0-9a-f]{2}|[a-z])/gi, '').match(/(?<=\w)[!@#$%^&*](?=\w)/g) ?? [];
+
+  if (quoted && /[a-z]/.test(value) && /[A-Z]/.test(value) && new Set(signs).size > 1) {
+    return true;
+  }
+
   if (!/\d/.test(value) || !/[a-z]/i.test(value)) {
     return false;
   }
@@ -116,13 +136,23 @@ function looksRandom(value) {
   return mixed.length >= 2 || parts.join('').length / parts.length < 3;
 }
 
+/** What is in each of those names, to pass over the other lines at once. */
+const ANY_NAME = /pass|pwd|secret|token|credential|key/i;
+
 /** @param {string} text */
 const hasNamed = (text) =>
-  [...text.matchAll(NAMED)].some(([, , quoted, bare]) => {
-    const value = quoted ?? bare;
+  ANY_NAME.test(text) &&
+  NAMED.some((pattern) =>
+    [...text.matchAll(pattern)].some(({ groups = {} }) => {
+      const value = groups.value ?? groups.bare;
 
-    return ![NO_SECRET, KEY_FILE, PUBLIC].some((none) => none.test(value)) && !isName(value) && looksRandom(value);
-  });
+      return (
+        ![NO_SECRET, KEY_FILE, PUBLIC].some((none) => none.test(value)) &&
+        !isName(value) &&
+        looksRandom(value, groups.bare === undefined)
+      );
+    }),
+  );
 
 /** @type {Record<string, RegExp | ((text: string) => boolean)>} */
 export const SECRETS = {
