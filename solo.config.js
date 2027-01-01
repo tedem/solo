@@ -24,6 +24,7 @@ export default defineConfig({
   },
   secrets: true,
   conflicts: true,
+  invisible: true,
   // Printing is what these do.
   debug: { ignore: ['bin/solo.js', 'src/**', 'test/**'] },
   todos: true,
