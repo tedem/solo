@@ -198,8 +198,21 @@ export const SECRETS = {
   'password or key': hasNamed,
 };
 
-/** What stands for a token in an example: one sign over and over, or "your-token". */
-const NO_TOKEN = /(.)\1{5}|(?<![A-Za-z\d])(?:your|Your|YOUR)/;
+/** What stands for a token in an example: one letter or digit over and over, or "your-token". */
+const NO_TOKEN = /([A-Za-z\d])\1{5}|(?<![A-Za-z\d])(?:your|Your|YOUR)/;
+
+/**
+ * Whether what has the form of a token is one, and no example. A line of hyphens or underscores beside it makes it no example.
+ *
+ * @param {RegExp} kind @param {string} token
+ */
+function isReal(kind, token) {
+  const bare = token.replace(/([^A-Za-z\d])\1{5,}/g, '$1');
+  // In those of Azure, only the signs at the start are made by chance: It keeps room with "A" behind them.
+  const part = bare.replace(/^(\w{52})\w{24}AZDO\w{4}$/, '$1');
+
+  return bare.search(kind) !== -1 && !NO_TOKEN.test(part);
+}
 
 /** Solo's own forms, each to look for more than once in a line. @type {Map<unknown, RegExp>} */
 const EVERY = new Map(
@@ -214,9 +227,8 @@ function holds(kind, text) {
 
   const every = EVERY.get(kind);
 
-  // In those of Azure, only the signs at the start are made by chance: It keeps room with "A" behind them.
   return every
-    ? [...text.matchAll(every)].some(([token]) => !NO_TOKEN.test(token.replace(/^(\w{52})\w{24}AZDO\w{4}$/, '$1')))
+    ? [...text.matchAll(every)].some(([token]) => isReal(/** @type {RegExp} */ (kind), token))
     : text.search(kind) !== -1;
 }
 

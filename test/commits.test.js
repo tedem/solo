@@ -636,7 +636,22 @@ test('tokens of more services are found by their form', () => {
       .map((token) => `connect('${token}');`)
       .join('\n')}\n`,
   );
+  // Filler beside a token makes it no example.
+  const real = [
+    `glpat-${some(20)}------`,
+    `sk-ant-api03-${some(24)}______`,
+    `xoxb-${'1234567890'.repeat(2)}-${some(24)}`,
+    `APP_KEY        = "base64:${some(43)}="`,
+    `glrt-${some(8)}-${some(11)}`,
+  ];
+  write('c.js', `${real.join('\n')}\n`);
   const examples = [
+    `glpat-${'-'.repeat(20)}`,
+    `sk-ant-api03-${'one-'.repeat(6)}${'x'.repeat(8)}`,
+    `xoxb-${'0'.repeat(12)}-${'0'.repeat(12)}-${'x'.repeat(24)}`,
+    ['xoxb', '123456789012', '1234567890123', 'x'.repeat(24)].join('-'),
+    ['xoxb', 'bot', 'token', 'x'.repeat(12)].join('-'),
+    ['xapp', '1', 'A0123456789', '1234567890123', 'x'.repeat(16)].join('-'),
     `https://hooks.slack.com/services/T00000000/B00000000/${'X'.repeat(24)}`,
     `ntn_${'x'.repeat(46)}`,
     `dop_v1_${'0'.repeat(64)}`,
@@ -655,6 +670,10 @@ test('tokens of more services are found by their form', () => {
   const { output } = solo('pre-commit');
   const found = [...output.matchAll(/✕ (.+?) in\s+a\.js:\d+/g)].map(([, name]) => name);
   assert.deepEqual(found, Object.keys(tokens));
+  assert.deepEqual(
+    [...output.matchAll(/ in\s+c\.js:(\d+)/g)].map(([, line]) => Number(line)),
+    real.map((_, index) => index + 1),
+  );
   assert.doesNotMatch(output, /b\.js/, 'examples and names');
 });
 
