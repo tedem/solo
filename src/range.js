@@ -1,11 +1,27 @@
 // The commits `solo check` and `solo commit-msg --from` look at.
 import { existsSync, readFileSync } from 'node:fs';
-import { askGit, git } from './git.js';
+import { askGit, git, parentsOf } from './git.js';
 
 /** Whether GitLab made the commit it runs for: the branch merged into its target, to see how both work together. */
 const isMergedByGitLab = () =>
   /^(?:merged_result|merge_train)$/.test(process.env.CI_MERGE_REQUEST_EVENT_TYPE ?? '') &&
   askGit('rev-parse', '--verify', '--quiet', 'HEAD^2') !== '';
+
+/**
+ * Whether GitHub made the commit it runs for: a pull request merged into its target. When the workflow checks out the
+ * branch itself, the merge on top is one that a person made.
+ */
+function isMergedByGitHub() {
+  const { GITHUB_BASE_REF: target, GITHUB_EVENT_PATH: path } = process.env;
+  const [, merged] = target ? parentsOf('HEAD') : [];
+  const { pull_request: found } = merged && path ? JSON.parse(readFileSync(path, 'utf8')) : {};
+
+  return (
+    Boolean(merged) &&
+    (merged === found?.head?.sha ||
+      /^Merge [0-9a-f]{40,64} into [0-9a-f]{40,64}$/.test(askGit('show', '-s', '--format=%s', 'HEAD')))
+  );
+}
 
 /** The commits a clone without the whole history ends at: What is before them is missing. Git also names the very first commit there. */
 function cutOff() {
@@ -86,7 +102,7 @@ export function readRange(args) {
   }
 
   // What GitHub checks out for a pull request is a merge of its own, on top, and so is a merged result in GitLab.
-  const own = process.env.GITHUB_BASE_REF || isMergedByGitLab() ? git(['rev-parse', to]).trim() : '';
+  const own = isMergedByGitHub() || isMergedByGitLab() ? git(['rev-parse', 'HEAD']).trim() : '';
   const commits = list('--no-merges');
 
   return { from, to, commits, all: every.filter((commit) => commit !== own || commits.includes(commit)) };

@@ -212,6 +212,51 @@ test('check looks at what a merge brings of its own', () => {
   assert.match(output, /conflict marker "<<<<<<<" left in bytes\.txt:2, in commit [0-9a-f]{7}/);
 });
 
+test('a merge that a person made is looked at, also on top of a pull request', () => {
+  config('{ commitMessage: false, history: { unsigned: false } }');
+  withRemote();
+  git('push', '-u', 'origin', 'main');
+  git('switch', '-q', '-c', 'feat/two');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add two');
+  git('switch', '-q', 'main');
+  git('commit', '-q', '--allow-empty', '-m', 'feat: add one');
+  git('merge', '-q', '--no-ff', '--no-edit', 'feat/two');
+  const id = (/** @type {string} */ name) => git('rev-parse', name).output.trim();
+  const check = (/** @type {string} */ sha) => {
+    write('node_modules/event.json', JSON.stringify({ pull_request: { head: { sha } } }));
+    Object.assign(env, { GITHUB_BASE_REF: 'main', GITHUB_EVENT_PATH: join(dir, 'node_modules/event.json') });
+
+    try {
+      return solo('check').output;
+    } finally {
+      delete env.GITHUB_BASE_REF;
+      delete env.GITHUB_EVENT_PATH;
+    }
+  };
+
+  assert.match(check(id('HEAD')), /merges a branch/, 'the branch itself is checked out');
+  assert.doesNotMatch(check(id('feat/two')), /merges a branch/, 'GitHub merged it to test it');
+
+  // The one GitHub made is on top, and a person's below it.
+  const own = id('HEAD');
+  const made = git(
+    'commit-tree',
+    'HEAD^{tree}',
+    '-p',
+    'origin/main',
+    '-p',
+    own,
+    '-m',
+    `Merge ${own} into ${id('main~1')}`,
+  );
+  git('reset', '-q', '--hard', made.output.trim());
+  env.GITHUB_BASE_REF = 'main';
+  const named = solo('check', '--from', 'origin/main', '--to', own).output;
+  delete env.GITHUB_BASE_REF;
+  assert.match(named, /merges a branch/);
+  assert.doesNotMatch(check(id('main~1')), new RegExp(`${id('HEAD').slice(0, 7)} merges`), 'the event may be older');
+});
+
 test('check finds the name of the branch in GitLab', () => {
   config('{ commitMessage: false, branch: { forks: false } }');
   withRemote();

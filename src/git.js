@@ -100,3 +100,6 @@ export function askGit(...args) {
     return '';
   }
 }
+
+/** The commits before one: more than one for a merge. @param {string} commit */
+export const parentsOf = (commit) => askGit('rev-list', '--parents', '--max-count=1', commit).split(' ').slice(1);
