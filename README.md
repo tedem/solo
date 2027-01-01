@@ -271,6 +271,8 @@ This passage shows what not to write, e.g. this.
 <!-- textlint-enable -->
 ```
 
+A text in another encoding than UTF-8 can't be read, and Solo warns of it.
+
 To check all texts, not only what a commit adds, run `npx solo text`, or name files and folders after it. With `--fix`, it corrects what it can. To have that done before each commit, add it to `staged`: `'*.md': 'solo text --fix'`.
 
 **A project with its own `.textlintrc`** has made its choice, so Solo adds nothing to it. With `text: true`, Solo runs the rules named there, and only those; you install them yourself, and Solo tells you the command when one is missing. With a `style` or `checks`, Solo's own checks run beside them. `textlintrc` names another file, and `textlintrc: false` leaves it out.

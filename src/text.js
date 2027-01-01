@@ -10,7 +10,7 @@ import { askGit, gitBytes } from './git.js';
  * @typedef {import('../types/index.js').SoloConfig} SoloConfig
  * @typedef {import('./text-checks.js').TextCheck} TextCheck
  * @typedef {Partial<TextCheck> & { house?: import('./text-checks.js').HouseCheck, ignore?: (string | RegExp)[] }} Check A pattern, or a rule of the house style.
- * @typedef {{ path: string, text: string, lines?: Set<number> }} Text `lines` are those that count; all when there are none.
+ * @typedef {{ path: string, text: string, lines?: Set<number>, unread?: boolean }} Text `lines` are those that count; all when there are none. `unread`: It isn't in UTF-8.
  * @typedef {{ name: string, text: string, hint: string, stops: boolean, fix?: { range: readonly [number, number], text: string } }} Found
  */
 
@@ -88,20 +88,29 @@ export function textPaths(config, paths) {
 }
 
 /**
- * Reads the texts of files: those staged, or those of a commit. One in another encoding than UTF-8 is left out, since
- * its letters can't be told.
+ * Reads the texts of files: those staged, or those of a commit. One in another encoding than UTF-8 is without its text,
+ * since its letters can't be told.
  *
  * @param {string[]} paths @param {string} [from] What stands before the path, such as `HEAD:`; the files here without it.
  * @returns {Text[]}
  */
 export const readTexts = (paths, from) =>
   paths.flatMap((path) => {
+    /** @type {Buffer} */
+    let bytes;
+
     try {
-      const bytes = from === undefined ? readFileSync(path) : gitBytes(['show', `${from}${path}`]);
+      bytes = from === undefined ? readFileSync(path) : gitBytes(['show', `${from}${path}`]);
+    } catch {
+      // Git lists it, but it is deleted here.
+      return [];
+    }
+
+    try {
       // The mark some editors on Windows put first is left out.
       return [{ path, text: new TextDecoder('utf-8', { fatal: true }).decode(bytes) }];
     } catch {
-      return [];
+      return [{ path, text: '', unread: true }];
     }
   });
 
@@ -241,9 +250,16 @@ export async function checkTexts(config, files) {
   const { english: chosen } = settings;
   const isChosen = Array.isArray(chosen) ? matcher(chosen) : undefined;
   /** @type {Found[]} */
-  const all = [];
+  const all = files
+    .filter(({ unread }) => unread)
+    .map(({ path }) => ({
+      name: 'encoding',
+      text: `${path} isn't in UTF-8, so nothing in it was checked`,
+      hint: 'Save it in UTF-8, or add it to text.ignore.',
+      stops: false,
+    }));
 
-  for (const { path, text, lines } of files) {
+  for (const { path, text, lines } of files.filter(({ unread }) => !unread)) {
     const said = isChosen ? isChosen(path) : typeof chosen === 'boolean' ? chosen : undefined;
     const english = said ?? isEnglish({ path, text });
     const mine = Object.fromEntries(Object.entries(checks).filter(([, check]) => english || !check.english));
@@ -340,7 +356,7 @@ export async function fixTexts(config, paths) {
   /** @type {string[]} */
   const changed = [];
 
-  for (const { path, text: before } of readTexts(paths)) {
+  for (const { path, text: before } of readTexts(paths).filter(({ unread }) => !unread)) {
     let text = before;
 
     // What one correction makes may be found again: "3pm" in a list of times.

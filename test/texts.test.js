@@ -1,6 +1,6 @@
 // The checks of Markdown and text files.
 import assert from 'node:assert/strict';
-import { mkdirSync, rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { BIN, begin, config, dir, git, read, run, solo, write } from './repository.js';
@@ -369,6 +369,12 @@ test('texts: A commit may have more files than fit in one command', () => {
 
 test("texts: one that Solo can't read is said", () => {
   config('{}');
+  writeFileSync(join(dir, 'a.md'), Buffer.from('Un caf\xe9 the the.\n', 'latin1'));
+  write('b.md', 'Fine.\n');
+  git('add', 'a.md', 'b.md');
+  const { status, output } = solo('pre-commit');
+  assert.equal(status, 0);
+  assert.match(output, /! Texts +1 warning\n\n    ! a\.md isn't in UTF-8, so nothing in it was checked/);
   const missing = solo('text', 'none.md');
   assert.equal(missing.status, 1);
   assert.match(missing.output, /there is no file none\.md/);
