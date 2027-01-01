@@ -11,7 +11,7 @@ import { commitStepByStep } from './commit.js';
 import { foundConfig, newConfig, readConfig, showsAll } from './config.js';
 import { sourcesOf } from './diff.js';
 import { amendsLast, askGit, envOfCommands, git, parentsOf } from './git.js';
-import { withoutConflicts, writtenMessage } from './message.js';
+import { checkSkip, withoutConflicts, writtenMessage } from './message.js';
 import { checkCommits, historySettings, newCommits, openBranches } from './history.js';
 import { installHooks } from './hooks.js';
 import { removeLeftovers } from './leftovers.js';
@@ -130,6 +130,7 @@ export async function commitMsg(args) {
     return 0;
   }
 
+  await checkSkip();
   const range = namedRange(args);
 
   if (range) {
@@ -206,6 +207,7 @@ function runCommitlint(args, more, message) {
 /** Asks for a commit message step by step, then commits. @param {string[]} args For `git commit`. */
 export async function commit(args) {
   const config = await readConfig();
+  await checkSkip();
   const check = (/** @type {string} */ message) =>
     config.commitMessage === false
       ? 0
@@ -459,8 +461,12 @@ export async function prePush(args) {
     print(row('good', 'Quick checks', count(fresh.length, 'commit'), room));
   }
 
-  if (config.history && fresh.length + open.length > 0 && !(await showHistory(config, fresh, open, room))) {
-    return 1;
+  if (config.history && fresh.length + open.length > 0) {
+    await checkSkip();
+
+    if (!(await showHistory(config, fresh, open, room))) {
+      return 1;
+    }
   }
 
   const { code, gap } = await runCommands(
@@ -549,6 +555,7 @@ async function showHistory(config, commits, open, room, messages = true) {
  */
 export async function check(args) {
   const config = await readConfig();
+  await checkSkip();
   const { from, to, commits, all } = readRange(args);
   const commands = commandsFor(config.prePush, () => (from ? filesBetween(from, to) : undefined));
   const pullRequest = config.pullRequest && config.commitMessage !== false && from ? readPullRequest() : undefined;

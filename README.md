@@ -148,11 +148,13 @@ These messages pass as they are, since nobody writes them:
 
 ### Skip a rule once
 
-A rule can be wrong about one message. Name it in `COMMIT_SKIP`, and the other rules still hold; the name is at the end of each problem. Several are separated by commas, and `all` skips every rule of radar and of Solo:
+A rule can be wrong about one message. Name it in `COMMIT_SKIP`, and the other rules still hold; the name is at the end of each problem. This works for the rules of radar and Solo's own, not for commitlint's, such as `header-max-length`. Several names are separated by commas, and `all` skips every rule of radar and of Solo:
 
 ```bash
 COMMIT_SKIP=code-in-backticks git commit
 ```
+
+With `history: true`, the push looks at the message again, so it needs the same variable: `COMMIT_SKIP=code-in-backticks git push`.
 
 ### Make the checks your own
 

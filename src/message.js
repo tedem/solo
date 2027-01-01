@@ -1,5 +1,6 @@
-// The message of a commit being made, as Git will keep it.
+// The message of a commit being made, as Git will keep it, and the rules `COMMIT_SKIP` may name.
 import { readFileSync } from 'node:fs';
+import { BREAKING } from './commitlint.config.js';
 import { askGit, git } from './git.js';
 
 /** The line Git puts above what isn't part of the message, such as the changes of `git commit --verbose`. */
@@ -54,4 +55,21 @@ export function writtenMessage(file) {
   const kept = end === -1 ? lines : lines.slice(0, end);
 
   return withoutConflicts((mode === 'strip' ? kept.filter((line) => !line.startsWith(sign)) : kept).join('\n'));
+}
+
+/** Stops at a name in `COMMIT_SKIP` that is no rule to skip, before radar does so in the middle of a message. */
+export async function checkSkip() {
+  const names = (process.env.COMMIT_SKIP ?? '').split(/[\s,]+/).filter(Boolean);
+
+  if (names.length === 0) {
+    return;
+  }
+
+  const { rules } = await import('@tedem/commitlint-plugin-radar');
+  const known = ['all', BREAKING, ...Object.keys(rules)];
+  const unknown = names.find((name) => !known.includes(name));
+
+  if (unknown !== undefined) {
+    throw new Error(`COMMIT_SKIP names no rule of radar or Solo: ${unknown} (known: ${known.join(', ')})`);
+  }
 }

@@ -14,7 +14,7 @@ const STYLES = {
 };
 
 /** Solo's own rule, beside those of the sets. */
-const BREAKING = 'breaking-change-form';
+export const BREAKING = 'breaking-change-form';
 
 /**
  * Whether the message says that something breaks, but not in the form that counts: `solo release` would then give the

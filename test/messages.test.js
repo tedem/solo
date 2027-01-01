@@ -207,6 +207,16 @@ test('lines with "#" count when Git keeps them', () => {
   delete env.GIT_EDITOR;
 });
 
+test('a name in `COMMIT_SKIP` that is no rule is said', () => {
+  config('{}');
+  env.COMMIT_SKIP = 'header-max-length';
+  const { status, output } = run(process.execPath, [BIN, 'commit-msg'], 'chore: init');
+  delete env.COMMIT_SKIP;
+  assert.equal(status, 1);
+  assert.match(output, /COMMIT_SKIP names no rule of radar or Solo: header-max-length \(known:\s+all, /);
+  assert.doesNotMatch(output, /at .*\.js:/);
+});
+
 test('what Git and GitHub add to a message is no mistake of the person', () => {
   config('{}');
   solo('init');
