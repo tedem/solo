@@ -417,6 +417,21 @@ test('a branch with a history of its own counts as a whole', () => {
   assert.match(onGitLab('site', NONE), ONE);
 });
 
+test('without a new commit, all commands run', () => {
+  branchOffMain();
+  git('switch', '-q', 'trunk');
+  const ran = /✓ node say\.js [\s\S]*All passed\. 0 commits checked/;
+  assert.match(onGitHub('refs/tags/v1.0.0', NONE), ran, 'a tag');
+  assert.match(onGitHub('refs/heads/trunk'), ran, 'a schedule');
+  assert.match(onGitLab('', NONE, { CI_COMMIT_TAG: 'v1.0.0' }), ran, 'a tag');
+  assert.match(onGitLab('trunk', NONE, { CI_PIPELINE_SOURCE: 'schedule' }), ran, 'a schedule');
+
+  const before = git('rev-parse', 'trunk~1').output.trim();
+  assert.match(onGitLab('trunk', before, { CI_PIPELINE_SOURCE: 'parent_pipeline' }), /1 of 1 refused/);
+  git('switch', '-q', 'feat/two');
+  assert.match(onGitHub('refs/heads/trunk'), ONE, 'another branch is checked out');
+});
+
 test('a merge queue is checked from the commit it is put on', () => {
   branchOffMain();
   // Another one waits before it.

@@ -573,7 +573,8 @@ export async function check(args) {
   const config = await readConfig();
   await checkSkip();
   const { from, to, commits, all, isPart } = readRange(args);
-  const commands = commandsFor(config.prePush, () => (from ? filesBetween(from, to) : undefined));
+  // Without a new commit, as for a tag on the main branch, no file tells which commands are needed: All are.
+  const commands = commandsFor(config.prePush, () => (from && all.length > 0 ? filesBetween(from, to) : undefined));
   const pullRequest = config.pullRequest && config.commitMessage !== false && from ? readPullRequest() : undefined;
   const room = roomFor(['Commit messages', ...(pullRequest ? [TITLE] : []), ...commands.map(({ title }) => title)]);
   let failed = false;
