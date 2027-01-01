@@ -1,9 +1,10 @@
 // The quick checks before a commit: what shouldn't get into the repository.
 import { readFileSync, realpathSync } from 'node:fs';
-import { dirname, isAbsolute, relative } from 'node:path';
+import { isAbsolute, relative } from 'node:path';
 import picomatch from 'picomatch';
 import { changedFiles, staged } from './diff.js';
 import { askGit, git } from './git.js';
+import { checkLocks } from './lockfile.js';
 import { codePoint, ZERO_WIDTH_SPACE } from './text-checks.js';
 
 /**
@@ -588,121 +589,8 @@ function fileSize(setting, source) {
   );
 }
 
-/** The lock files of each package manager, by its name in `packageManager` of `package.json`. @type {Record<string, string[]>} */
-const LOCKS_OF = {
-  npm: ['package-lock.json', 'npm-shrinkwrap.json'],
-  pnpm: ['pnpm-lock.yaml'],
-  yarn: ['yarn.lock'],
-  bun: ['bun.lock', 'bun.lockb'],
-};
-
-/**
- * Dependencies in one order, and none when there are none: npm and the others lock the same for both.
- *
- * @param {unknown} value @returns {unknown}
- */
-const inOrder = (value) =>
-  value === null || typeof value !== 'object' || Array.isArray(value)
-    ? value
-    : Object.keys(value).length === 0
-      ? null
-      : Object.fromEntries(
-          Object.entries(value)
-            .sort(([one], [other]) => (one < other ? -1 : 1))
-            .map(([key, inside]) => [key, inOrder(inside)]),
-        );
-
-/** What each package manager locks, and where. */
-const LOCKS = [
-  {
-    manifest: 'package.json',
-    files: Object.values(LOCKS_OF).flat(),
-    keys: [
-      'dependencies',
-      'devDependencies',
-      'optionalDependencies',
-      'peerDependencies',
-      'overrides',
-      'resolutions',
-      'workspaces',
-    ],
-  },
-  {
-    manifest: 'composer.json',
-    files: ['composer.lock'],
-    keys: ['require', 'require-dev', 'conflict', 'replace', 'provide'],
-  },
-];
-
-/** The package manager a `package.json` names, or an empty string. @param {string} name */
-function managerOf(name) {
-  try {
-    return `${JSON.parse(askGit('show', name)).packageManager ?? ''}`.split('@', 1)[0];
-  } catch {
-    return '';
-  }
-}
-
 /** @param {true | import('../types/index.js').IgnoreConfig} setting @param {Source} source @returns {Found[]} */
-function lockfile(setting, source) {
-  const ignored = matcher(settings(setting).ignore);
-  const changed = source.paths();
-  /** @type {Found[]} */
-  const found = [];
-
-  for (const { manifest, files, keys } of LOCKS) {
-    for (const path of changed.filter(
-      (path) => (path === manifest || path.endsWith(`/${manifest}`)) && !ignored(path),
-    )) {
-      const read = (/** @type {string} */ name) => {
-        try {
-          const json = JSON.parse(askGit('show', name) || '{}');
-          // Composer locks a hash of the file, in which the order counts.
-          return JSON.stringify(
-            keys.map((key) => (manifest === 'package.json' ? inOrder(json[key]) : json[key]) ?? null),
-          );
-        } catch {
-          return '';
-        }
-      };
-
-      if (read(source.before + path) === read(source.after + path)) {
-        continue;
-      }
-
-      // The nearest lock files in the repository; in a workspace they are in a folder above.
-      /** @type {string[]} */
-      let locks = [];
-
-      for (let folder = dirname(path); locks.length === 0; folder = dirname(folder)) {
-        const prefix = folder === '.' ? '' : `${folder}/`;
-        locks = files
-          .map((file) => prefix + file)
-          .filter((file) => askGit('rev-parse', '--verify', '--quiet', source.after + file) !== '');
-
-        // Of two, the one of the package manager that the project names.
-        if (locks.length > 1) {
-          const mine = (LOCKS_OF[managerOf(`${source.after}${prefix}package.json`)] ?? []).map((file) => prefix + file);
-          const named = locks.filter((lock) => mine.includes(lock));
-          locks = named.length > 0 ? named : locks;
-        }
-
-        if (folder === '.') {
-          break;
-        }
-      }
-
-      if (locks.length > 0 && !locks.some((lock) => changed.includes(lock))) {
-        found.push({
-          text: `${path} changes dependencies, but ${locks.join(' or ')} isn't in the commit`,
-          hint: 'Install again if the file is out of date, then add it.',
-        });
-      }
-    }
-  }
-
-  return found;
-}
+const lockfile = (setting, source) => checkLocks(source, matcher(settings(setting).ignore));
 
 /** The types of a commit, then words in lowercase: `feat/dark-theme`. */
 const WORK = /^(?:feat|fix|perf|refactor|docs|test|style|build|ci|chore|revert)\/([a-z0-9._-]+)$/;

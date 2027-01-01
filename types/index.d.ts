@@ -268,7 +268,7 @@ export interface SoloConfig {
   author?: boolean | AuthorConfig;
   /** Stops a commit with a file over this size, `'5 MB'` for `true`; off unless set. */
   fileSize?: boolean | string | number | FileSizeConfig;
-  /** Stops a commit that changes dependencies without the lock file; off unless set. */
+  /** Stops a commit that changes dependencies without the lock file, or with one that doesn't fit; off unless set. */
   lockfile?: boolean | IgnoreConfig;
   /** Stops a commit on a branch with another name than `main`, `feat/dark-theme`, or `release/1.4.0`; off unless set. */
   branch?: boolean | BranchConfig;

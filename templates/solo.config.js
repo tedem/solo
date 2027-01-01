@@ -21,7 +21,7 @@ export default defineConfig({
   secrets: true, // no keys, tokens, passwords, or .env files
   conflicts: true, // no conflict markers left behind
   fileSize: '5 MB', // no larger files
-  lockfile: true, // the lock file goes with package.json or composer.json
+  lockfile: true, // the lock file goes with package.json or composer.json, and fits it
   // invisible: true, // no characters in code that can't be seen
   // debug: true, // no console.log, dd(), and the like left behind
   // todos: true, // no TODO without an issue, such as "TODO: #12"

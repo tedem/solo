@@ -80,7 +80,7 @@ Each part is an option of its own. A check that isn't in the file doesn't run, e
 | `whitespace`        | Stops a commit that adds spaces at the end of a line, Windows line ends, or a file without a last newline                                                                                  | Off          |
 | `fileNames`         | Stops a commit with a name that Windows can't store, such as `aux.js` or `a:b.js`, or with two that differ only in capitals, which macOS and Windows take for one                          | Off          |
 | `fileSize`          | Stops a commit with a file over this size                                                                                                                                                  | Off          |
-| `lockfile`          | Stops a commit that changes the dependencies in `package.json` or `composer.json` without the lock file                                                                                    | Off          |
+| `lockfile`          | Stops a commit that changes the dependencies in `package.json` or `composer.json` without the lock file, or with one that doesn't fit                                                      | Off          |
 | `author`            | Stops a commit with an author's address made up from the name of the computer, or not among yours                                                                                          | Off          |
 | `text`              | Checks what a commit adds to Markdown and text files: [plain mistakes](#check-your-texts), such as "the the", and a writing style if you choose it. `false` turns it off                   | On, `basic`  |
 | `branch`            | Stops a commit on a branch with another name than `main`, `master`, or one such as `feat/dark-theme` or `release/1.4.0`                                                                    | Off          |
@@ -209,6 +209,8 @@ Values read from elsewhere, such as `process.env.DB_PASSWORD`, and examples, suc
 `invisible` finds the characters that turn the direction of a text, in every file, and those that can carry a hidden text, and in code also others that can't be seen, such as U+200B. Soft hyphens (U+00AD) pass. What Arabic, Hebrew, Persian, and other scripts need is left alone, and so are emoji.
 
 `fileNames` also stops a name over 255 bytes, which Linux can't store. With `windows: false`, names that only Windows can't store pass.
+
+`lockfile` compares `package-lock.json` and `composer.lock` with the dependencies of the project. Of the lock files of pnpm, Yarn, and Bun, it only looks at whether they are in the same commit.
 
 `debug` looks for these, and passes a line that is a comment as a whole:
 

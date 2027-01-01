@@ -1,7 +1,8 @@
 // What is checked in a commit besides its message and its texts.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
@@ -955,4 +956,136 @@ test('names that not every system can store are found', () => {
   config('{ fileNames: { windows: false } }');
   assert.match(found('aux.c', 'Foo::Bar.3pm'), /1 passed/);
   assert.match(found(`${'x'.repeat(256)}`), /over 255 bytes, which Linux can't store/);
+});
+
+test('a lock file fits the dependencies, not only the commit', () => {
+  config('{ lockfile: true }');
+  const json = (/** @type {string} */ path, /** @type {object} */ value) => {
+    write(path, `${JSON.stringify(value)}\n`);
+    git('add', '-A');
+  };
+  const lock = (/** @type {object} */ root, more = {}) =>
+    json('package-lock.json', { lockfileVersion: 3, packages: { '': root, ...more } });
+  json('package.json', { type: 'module', dependencies: { b: '^2.0.0' } });
+  lock({ dependencies: { b: '^1.0.0' } });
+  assert.match(solo('pre-commit').output, /package-lock\.json doesn't fit package\.json/);
+  lock({ name: 'x', dependencies: { b: '^2.0.0' } });
+  assert.equal(solo('pre-commit').status, 0);
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  lock({ dependencies: { b: '^3.0.0' } });
+  assert.match(solo('pre-commit').output, /package-lock\.json doesn't fit package\.json/, 'changed alone');
+
+  // A package in a folder is in the lock file above it.
+  mkdirSync(join(dir, 'packages/a'), { recursive: true });
+  json('packages/a/package.json', { dependencies: { c: '1' }, optionalDependencies: { d: '1' } });
+  const own = { b: '^2.0.0' };
+  lock({ dependencies: own }, { 'packages/a': { dependencies: { c: '2' }, optionalDependencies: { d: '1' } } });
+  assert.match(solo('pre-commit').output, /package-lock\.json doesn't fit packages\/a\/package\.json/);
+  lock({ dependencies: own }, { 'packages/a': { dependencies: { c: '1' }, optionalDependencies: { d: '1' } } });
+  assert.equal(solo('pre-commit').status, 0);
+  git('commit', '-q', '--no-verify', '-m', 'x');
+
+  // What is overridden isn't in the lock file as it stands, so that it can't tell.
+  json('package.json', { type: 'module', dependencies: own, overrides: { e: '1' }, optionalDependencies: null });
+  assert.match(solo('pre-commit').output, /but package-lock\.json isn't in/);
+  json('package.json', { type: 'module', dependencies: own });
+  json('package.json', { type: 'module', dependencies: own, workspaces: ['packages/*'] });
+  assert.match(solo('pre-commit').output, /but package-lock\.json isn't in/, 'of its workspaces neither');
+  json('package.json', { type: 'module', dependencies: own });
+  json('packages/a/package-lock.json', { packages: { '': { name: 'a' } } });
+  assert.match(solo('pre-commit').output, /packages\/a\/package-lock\.json doesn't fit/, 'a project of its own');
+  lock(
+    { dependencies: own, workspaces: ['packages/*'] },
+    { 'packages/a': { dependencies: { c: '1' }, optionalDependencies: { d: '1' } } },
+  );
+  assert.equal(solo('pre-commit').status, 0, 'npm reads the one above');
+  git('rm', '-q', '-f', 'packages/a/package-lock.json');
+
+  json('package.json', { type: 'module', dependencies: { b: '^4.0.0' } });
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  json('package.json', { type: 'module', dependencies: { b: '^4.0.0' }, scripts: { a: 'b' } });
+  assert.equal(solo('pre-commit').status, 0, 'one that was wrong before is no matter of this commit');
+  json('package.json', { type: 'module', dependencies: { b: '^5.0.0' } });
+  git('rm', '-q', '--cached', 'package-lock.json');
+  assert.match(
+    solo('pre-commit').output.replace(/\s+/g, ' '),
+    /changes dependencies, and package-lock\.json is deleted/,
+  );
+
+  write('packages/a/package.json', '{ "dependencies": { "c": "1", } }\n');
+  git('add', 'packages');
+  assert.match(solo('pre-commit').output, /packages\/a\/package\.json is no valid JSON object/);
+});
+
+test('a lock file may go, and a project may have none', () => {
+  config('{ lockfile: true }');
+  const staged = (/** @type {Record<string, string>} */ files) => {
+    Object.entries(files).forEach(([path, text]) => write(path, text));
+    git('add', '-A');
+    return solo('pre-commit').output.replace(/\s+/g, ' ');
+  };
+  mkdirSync(join(dir, 'a'));
+  assert.match(staged({ 'a/package.json': '{ "name": ' }), /1 passed/, 'broken on purpose');
+  rmSync(join(dir, 'a/package.json'));
+  symlinkSync('../package.json', join(dir, 'a/package.json'));
+  assert.match(staged({ 'a/package-lock.json': '{ "packages": {} }' }), /1 passed/, 'a link');
+  rmSync(join(dir, 'a'), { recursive: true });
+
+  const held = '{ "packages": { "": { "dependencies": { "b": "1" } } } }';
+  const needs = (/** @type {string} */ version) => `{ "type": "module", "dependencies": { "b": "${version}" } }`;
+  assert.match(staged({ 'package.json': needs('1'), 'package-lock.json': held }), /1 passed/);
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  mkdirSync(join(dir, 'b'));
+  for (const text of ['', 'null', '[]']) {
+    assert.match(
+      staged({ 'b/package.json': text, 'b/package-lock.json': held }),
+      /1 problem ✕ b\/package\.json is no valid JSON object/,
+    );
+  }
+  git('rm', '-q', '-r', '-f', 'b');
+  mkdirSync(join(dir, 'c'));
+  assert.match(staged({ 'c/package.json': '<% if (a) { %>' }), /1 passed/, 'a template below a project');
+  git('rm', '-q', '-r', '-f', 'c');
+  mkdirSync(join(dir, 'd'));
+  staged({ 'd/package.json': '{}', 'd/a.txt': 'a' });
+  git('commit', '-q', '--no-verify', '-m', 'x');
+  assert.match(staged({ 'd/package.json': '{ "name": ' }), /d\/package\.json is no valid JSON object/, 'right before');
+  git('rm', '-q', '-r', '-f', 'd');
+
+  git('rm', '-q', '-f', 'package-lock.json');
+  assert.match(staged({ 'package.json': needs('2') }), /and package-lock\.json is deleted/);
+  assert.match(staged({ 'package.json': '{ "type": "module", "dependencies": null }' }), /1 passed/, 'none is left');
+  assert.match(staged({ 'package.json': needs('2'), 'deno.lock': '{}' }), /1 passed/, 'another tool');
+  git('rm', '-q', '-f', 'deno.lock');
+  assert.match(staged({ '.gitignore': 'node_modules\npackage-lock.json\n' }), /1 passed/, 'it is ignored now');
+});
+
+test('the lock file of Composer has the hash of its project', () => {
+  config('{ lockfile: true }');
+  const text = String.raw`{"minimum-stability":"dev","name":"a\/b","require":{"c\/d":"1","e\/f":"caf\u00e9"}}`;
+  const hash = createHash('md5').update(text).digest('hex');
+  write(
+    'composer.json',
+    '{ "name": "a/b", "description": "x", "require": { "c/d": "1", "e/f": "caf\u00E9" }, "minimum-stability": "dev" }\n',
+  );
+  write('composer.lock', `{ "content-hash": "${hash}" }\n`);
+  git('add', '-A');
+  assert.equal(solo('pre-commit').status, 0, solo('pre-commit').output);
+  write('composer.lock', `{ "content-hash": "${hash.replace(/^./, 'x')}" }\n`);
+  git('add', '-A');
+  assert.match(solo('pre-commit').output, /composer\.lock doesn't fit composer\.json[\s\S]*composer update --lock/);
+
+  const withPolicy = text.replace(/^\{/, '{"config":{"policy":{"advisories":{"block":false}}},');
+  write(
+    'composer.json',
+    '{ "name": "a/b", "config": { "policy": { "advisories": { "block": false } } }, "require": { "c/d": "1", "e/f": "caf\u00E9" }, "minimum-stability": "dev" }\n',
+  );
+  write('composer.lock', `{ "content-hash": "${createHash('md5').update(withPolicy).digest('hex')}" }\n`);
+  git('add', '-A');
+  assert.equal(solo('pre-commit').status, 0, 'a later version counts the policy too');
+
+  // PHP writes such a number in another way, so that the hash can't be told.
+  write('composer.json', '{ "name": "a/b", "extra": { "c": 0.00001 } }\n');
+  git('add', '-A');
+  assert.equal(solo('pre-commit').status, 0);
 });
