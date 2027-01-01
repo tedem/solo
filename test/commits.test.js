@@ -646,6 +646,9 @@ test('tokens of more services are found by their form', () => {
   ];
   write('c.js', `${real.join('\n')}\n`);
   const examples = [
+    'hvs.calculateTotalVoltageOfPhase2()',
+    '"gldt-database-table-2024-01-01.csv"',
+    '"whsec_localWebhookSigningSecret"',
     `glpat-${'-'.repeat(20)}`,
     `sk-ant-api03-${'one-'.repeat(6)}${'x'.repeat(8)}`,
     `xoxb-${'0'.repeat(12)}-${'0'.repeat(12)}-${'x'.repeat(24)}`,

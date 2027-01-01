@@ -201,8 +201,26 @@ export const SECRETS = {
 /** What stands for a token in an example: one letter or digit over and over, or "your-token". */
 const NO_TOKEN = /([A-Za-z\d])\1{5}|(?<![A-Za-z\d])(?:your|Your|YOUR)/;
 
+/** How a name in code may begin too, such as `hvs.calculateTotal()`. */
+const LIKE_A_NAME = /^(?:gl(?!pat)[a-z]+-|hv[sbr]\.|whsec_)/;
+
+/** A word that can be spoken, or a short one, with a number behind it or not. */
+const WORD = /^(?:\d{1,4}|[a-z]{1,3}\d{0,2}|(?=[a-z]*[aeiouy])(?![a-z]*[b-df-hj-np-tv-xz]{5})[a-z]+\d{0,2})$/i;
+
+/** Whether a text is made of words, such as `localWebhookSigningSecret`. Of a thousand tokens, at most about one is. @param {string} value */
+function isOfWords(value) {
+  const parts = value.match(/[A-Z]?[a-z]+\d*|[A-Z]+\d*|\d+/g) ?? [];
+
+  return (
+    !/\d[a-z]|[A-Z]\d+[A-Z]/.test(value) &&
+    parts.join('').length / parts.length >= 4 &&
+    parts.every((part) => WORD.test(part))
+  );
+}
+
 /**
- * Whether what has the form of a token is one, and no example. A line of hyphens or underscores beside it makes it no example.
+ * Whether what has the form of a token is one, and no example or name. A line of hyphens or underscores beside it makes
+ * it no example.
  *
  * @param {RegExp} kind @param {string} token
  */
@@ -210,8 +228,9 @@ function isReal(kind, token) {
   const bare = token.replace(/([^A-Za-z\d])\1{5,}/g, '$1');
   // In those of Azure, only the signs at the start are made by chance: It keeps room with "A" behind them.
   const part = bare.replace(/^(\w{52})\w{24}AZDO\w{4}$/, '$1');
+  const isName = LIKE_A_NAME.test(bare) && isOfWords(bare.replace(LIKE_A_NAME, ''));
 
-  return bare.search(kind) !== -1 && !NO_TOKEN.test(part);
+  return bare.search(kind) !== -1 && !NO_TOKEN.test(part) && !isName;
 }
 
 /** Solo's own forms, each to look for more than once in a line. @type {Map<unknown, RegExp>} */
